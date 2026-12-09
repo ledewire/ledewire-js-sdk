@@ -1,5 +1,11 @@
 # @ledewire/node
 
+## 0.18.1
+
+### Patch Changes
+
+- 49e61d1: `client.publications.listWorks()` sends the Buyer's token when the client has one, so a signed-in Buyer is rate-limited on their own allowance instead of the one anonymous callers share. Without a session, or with one the API refuses, it is still sent anonymously.
+
 ## 0.18.0
 
 ### Minor Changes
