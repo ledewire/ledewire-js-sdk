@@ -686,11 +686,11 @@ client.topics.list()  → Promise<TopicDirectoryResponse>
 
 ### client.publications
 
-Read-only bulk-licensing catalog. Both endpoints are public — no buyer JWT
-required, requests always sent without credentials. (The API also takes an
-optional Buyer token on list/get, and then also shows the Publications listed
-only to signed-in Buyers, such as SEC EDGAR. The SDK never sends one
-here, so these calls return the anonymous list; find SEC filings with
+Read-only bulk-licensing catalog. Every endpoint is public: no buyer JWT
+required. `list`/`get` are always sent without credentials. (The API also takes
+an optional Buyer token on those two, and then also shows the Publications
+listed only to signed-in Buyers, such as SEC EDGAR. The SDK never sends one
+there, so they return the anonymous list; find SEC filings with
 `content.search({ form_type, ticker, cik })`.)
 
 ```ts
