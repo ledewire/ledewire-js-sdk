@@ -558,7 +558,8 @@ try {
       <p>
         <code>client.publications.list()</code> and <code>get()</code> are sent without credentials,
         so they return the public catalog. The API shows SEC EDGAR there only to a signed-in Buyer;
-        search filings with the filters above instead.
+        search filings with the filters above instead. <code>listWorks()</code> sends the Buyer's
+        token when there is one, which gives them a rate-limit allowance of their own.
       </p>
 
       <h3>Bulk licensing (agents)</h3>

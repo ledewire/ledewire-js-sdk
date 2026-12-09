@@ -278,18 +278,51 @@ describe('PublicationsNamespace — public endpoints skip auth', () => {
     expect(authHeader).toBeNull()
   })
 
-  it('listWorks sends no Authorization header and never touches a dead session', async () => {
+  it('get sends no Authorization header and never touches a dead session', async () => {
     let authHeader: string | null = 'unset'
     server.use(
-      http.get(`${BASE}/v1/publications/pub-1/works`, ({ request }) => {
+      http.get(`${BASE}/v1/publications/pub-1`, ({ request }) => {
         authHeader = request.headers.get('Authorization')
-        return HttpResponse.json(publicationWorkListFixture())
+        return HttpResponse.json(publicationFixture())
       }),
     )
     const ns = new PublicationsNamespace(deadSessionHttp())
 
-    await expect(ns.listWorks('pub-1')).resolves.toBeDefined()
+    await expect(ns.get('pub-1')).resolves.toBeDefined()
     expect(authHeader).toBeNull()
+  })
+})
+
+describe('publications.listWorks — signed in when it can be', () => {
+  function recordAuth() {
+    const seen: (string | null)[] = []
+    server.use(
+      http.get(`${BASE}/v1/publications/pub-1/works`, ({ request }) => {
+        seen.push(request.headers.get('Authorization'))
+        return HttpResponse.json(publicationWorkListFixture())
+      }),
+    )
+    return seen
+  }
+
+  it("sends the Buyer's token", async () => {
+    const seen = recordAuth()
+    await makeNamespace().listWorks('pub-1')
+    expect(seen).toEqual(['Bearer tok'])
+  })
+
+  it('sends no Authorization header with no session', async () => {
+    const seen = recordAuth()
+    await new PublicationsNamespace(new HttpClient({ baseUrl: BASE })).listWorks('pub-1')
+    expect(seen).toEqual([null])
+  })
+
+  it('is not blocked by a dead session', async () => {
+    const seen = recordAuth()
+    await expect(
+      new PublicationsNamespace(deadSessionHttp()).listWorks('pub-1'),
+    ).resolves.toBeDefined()
+    expect(seen).toEqual([null])
   })
 })
 

@@ -177,6 +177,84 @@ describe('HttpClient.get with { auth: false }', () => {
   })
 })
 
+describe("HttpClient.get with { auth: 'optional' }", () => {
+  /** Answers `status` to a request with a token and 200 to one without, recording each header. */
+  function serveRefusingTokens(status: number) {
+    const seen: (string | null)[] = []
+    server.use(
+      http.get(`${BASE}/v1/test`, ({ request }) => {
+        const auth = request.headers.get('Authorization')
+        seen.push(auth)
+        return auth
+          ? HttpResponse.json(errorResponseFixture(status, 'no'), { status })
+          : HttpResponse.json({ ok: true })
+      }),
+    )
+    return seen
+  }
+
+  it('sends the stored token', async () => {
+    let receivedAuth: string | null = null
+    server.use(
+      http.get(`${BASE}/v1/test`, ({ request }) => {
+        receivedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    const client = makeClient({ getAccessToken: () => 'my-token' })
+    await client.get('/v1/test', undefined, { auth: 'optional' })
+    expect(receivedAuth).toBe('Bearer my-token')
+  })
+
+  it('sends no Authorization header when there is no token', async () => {
+    const seen = serveRefusingTokens(401)
+    await makeClient().get('/v1/test', undefined, { auth: 'optional' })
+    expect(seen).toEqual([null])
+  })
+
+  it('sends the request anonymously when the token cannot be had', async () => {
+    const seen = serveRefusingTokens(401)
+    const client = makeClient({
+      getAccessToken: () => Promise.reject(new AuthError('Token refresh failed')),
+    })
+    await expect(client.get('/v1/test', undefined, { auth: 'optional' })).resolves.toEqual({
+      ok: true,
+    })
+    expect(seen).toEqual([null])
+  })
+
+  it.each([401, 403])(
+    'retries once without the token on a %i, leaving the session alone',
+    async (status) => {
+      const seen = serveRefusingTokens(status)
+      const onUnauthorized = vi.fn(() => 'new-token')
+      const client = makeClient({ getAccessToken: () => 'my-token', onUnauthorized })
+      await expect(client.get('/v1/test', undefined, { auth: 'optional' })).resolves.toEqual({
+        ok: true,
+      })
+      expect(seen).toEqual(['Bearer my-token', null])
+      expect(onUnauthorized).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([429, 502])('does not retry a %i', async (status) => {
+    const seen = serveRefusingTokens(status)
+    const client = makeClient({ getAccessToken: () => 'my-token' })
+    await expect(client.get('/v1/test', undefined, { auth: 'optional' })).rejects.toMatchObject({
+      statusCode: status,
+    })
+    expect(seen).toEqual(['Bearer my-token'])
+  })
+
+  it('maps the error of the anonymous retry', async () => {
+    server.use(http.get(`${BASE}/v1/test`, () => HttpResponse.json({}, { status: 403 })))
+    const client = makeClient({ getAccessToken: () => 'my-token' })
+    await expect(client.get('/v1/test', undefined, { auth: 'optional' })).rejects.toThrow(
+      ForbiddenError,
+    )
+  })
+})
+
 describe('HttpClient.post with { auth: false }', () => {
   it('sends no Authorization header and passes body and params through', async () => {
     let receivedAuth: string | null = 'initial'

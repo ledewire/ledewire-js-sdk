@@ -714,7 +714,8 @@ A `null` `next_cursor` means the walk is over. With `page_kind`, each page is
 filtered after it is read, so a filtered page may be empty while `next_cursor`
 is non-null. Labels describe works and never gate them. `listWorks()` is
 rate-limited: a `429` arrives as a `RateLimitError` (the SDK does not retry;
-wait `retryAfter` seconds).
+wait `retryAfter` seconds). It is public, but sends the Buyer's token when there
+is one: a signed-in Buyer has an allowance of their own, anonymous callers share one.
 
 Each `Publication` carries `coverage_horizon: { horizon_at, as_of, sources } | null`
 — the oldest date swept back to, when that sweep began, and where it looked.

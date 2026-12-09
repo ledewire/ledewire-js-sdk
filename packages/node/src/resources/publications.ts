@@ -9,14 +9,16 @@ import type {
 
 /**
  * Bulk-licensing publications namespace — the read-only catalog a Selection is
- * built from. Both endpoints are public: no buyer JWT is required to browse what
- * is licensable before authenticating. Requests are always sent without
- * credentials, so a stale or expired session never blocks them.
+ * built from. Every endpoint is public: no buyer JWT is required to browse what
+ * is licensable before authenticating, and a stale or expired session never
+ * blocks a request.
  *
- * The API also accepts an optional Buyer token on `list` and `get`: a Buyer
- * additionally sees the Publications listed only to signed-in Buyers, such as SEC
- * EDGAR. Because this namespace never sends credentials, its results are always
- * the anonymous list. To find SEC filings, search with `content.search()` and its
+ * `listWorks` sends the Buyer's token when there is one, because a signed-in
+ * Buyer has a rate-limit allowance of their own. `list` and `get` are always
+ * sent without credentials. The API also accepts a Buyer token on those two: a
+ * Buyer additionally sees the Publications listed only to signed-in Buyers, such
+ * as SEC EDGAR, so their results here are always the anonymous list. To find SEC
+ * filings, search with `content.search()` and its
  * `form_type`, `ticker` or `cik` filters.
  *
  * @example
@@ -105,6 +107,11 @@ export class PublicationsNamespace {
    * `from`/`to` to fetch the next page. A `null` `next_cursor` means the walk
    * is over — an empty page carrying a cursor is not the end.
    *
+   * Sign in first when you can: a signed-in Buyer has a rate-limit allowance of
+   * their own, where callers who are not signed in share one. The token is sent
+   * when the client has one; without one, or if the API refuses it, the request
+   * is sent anonymously.
+   *
    * Every work carries labels: a `page_kind` (`article`, `section_index`,
    * `homepage`, `media`, `utility` or `unclassified`) and up to three `topics`,
    * each with the basis it rests on. Labels describe a work and never gate it.
@@ -128,7 +135,7 @@ export class PublicationsNamespace {
     return this.http.get<PublicationWorkListResponse>(
       `/v1/publications/${encodeURIComponent(id)}/works`,
       params,
-      { auth: false },
+      { auth: 'optional' },
     )
   }
 }
