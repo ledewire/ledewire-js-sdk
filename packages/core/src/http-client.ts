@@ -38,8 +38,13 @@ export interface RequestOptions {
    * Pass `false` for public endpoints: skips `getAccessToken`, sends no
    * `Authorization` header, and maps a `401` straight to an {@link AuthError}
    * carrying the server's message, without invoking `onUnauthorized` or retrying.
+   *
+   * Pass `'optional'` for public endpoints that answer a signed-in caller
+   * differently: sends the token when there is one, and falls back to no token
+   * when it cannot be had or the API refuses it (`401` or `403`). The fallback
+   * never invokes `onUnauthorized`, so a dead session does not block the request.
    */
-  auth?: boolean
+  auth?: boolean | 'optional'
 }
 
 /** The default LedeWire API base URL used by all SDK packages. */
@@ -105,7 +110,8 @@ function extractErrorInfo(
  * - Maps HTTP error responses to typed `LedewireError` subclasses
  * - On receiving a 401, calls `onUnauthorized` once and retries the request
  * - Per-request `{ auth: false }` (see {@link RequestOptions}) skips all of
- *   the above for public endpoints
+ *   the above for public endpoints, and `{ auth: 'optional' }` sends a token
+ *   only if one is available and accepted
  *
  * This is an internal class - consumers should use the
  * package-level client factories (`init` / `createClient`) instead.
@@ -249,8 +255,8 @@ export class HttpClient {
     isRetry = false,
     options?: RequestOptions,
   ): Promise<Response> {
-    const useAuth = options?.auth !== false
-    const token = useAuth ? await this.getAccessToken() : null
+    const auth = options?.auth ?? true
+    const token = await this.tokenFor(auth)
     const finalHeaders: Record<string, string> = { ...headers }
     if (token) finalHeaders['Authorization'] = `Bearer ${token}`
 
@@ -260,10 +266,15 @@ export class HttpClient {
       ...(body !== undefined && { body: JSON.stringify(body) }),
     })
 
+    // The endpoint is public, so a token it refuses is dropped, not repaired.
+    if (auth === 'optional' && token && (response.status === 401 || response.status === 403)) {
+      return this.performRequest(method, url, headers, body, true, { ...options, auth: false })
+    }
+
     // Only an authenticated request's 401 means the session expired. With auth
-    // off (public endpoints, credential exchanges) it falls through to
-    // throwApiError, which keeps the server's message.
-    if (response.status === 401 && useAuth && !isRetry) {
+    // off or optional (public endpoints, credential exchanges) it falls through
+    // to throwApiError, which keeps the server's message.
+    if (response.status === 401 && auth === true && !isRetry) {
       const newToken = await this.onUnauthorized()
       if (newToken) {
         return this.performRequest(method, url, headers, body, true, options)
@@ -276,6 +287,17 @@ export class HttpClient {
     }
 
     return response
+  }
+
+  /** The token to send: none with auth off, and none with it optional when getting one fails. */
+  private async tokenFor(auth: boolean | 'optional'): Promise<string | null> {
+    if (auth === false) return null
+    try {
+      return await this.getAccessToken()
+    } catch (err) {
+      if (auth === 'optional') return null
+      throw err
+    }
   }
 
   private async throwApiError(response: Response): Promise<never> {
