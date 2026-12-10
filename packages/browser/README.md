@@ -125,7 +125,8 @@ as on older purchases; `null` never means "no rights"), plus
 `content.publication` (the brokered work's Publication, or `null`) and `content.filing`
 (the SEC filing, or `null`). When `license.document_url` is set,
 `lw.purchases.licenseDocument()` downloads it as `{ body: ArrayBuffer, contentType }` —
-usually `application/pdf`, or `text/markdown` for an SEC filing's terms.
+usually `application/pdf`, or `text/markdown` for the terms of an SEC filing, earnings-call
+transcript or Store work.
 
 ```ts
 const purchase = await lw.purchases.get(purchaseId)

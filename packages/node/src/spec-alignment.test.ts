@@ -45,6 +45,7 @@ import type {
   CompanySpendParams,
   Content,
   ContentSearchRequest,
+  ContentSearchResult,
   MerchantDomainAddRequest,
   MerchantDomainVerifyRequest,
   MerchantDomainVerifyResponse,
@@ -304,18 +305,6 @@ describe('API 4c5f4a56 sync', () => {
     expectTypeOf<PurchaseResponse['payment_key_id']>().toEqualTypeOf<string | null>()
   })
 
-  it('an MCP key names its store', () => {
-    expectTypeOf<McpApiKey['store_name']>().toEqualTypeOf<string | null | undefined>()
-    expectTypeOf<McpApiKeyCreateResponse['store_name']>().toEqualTypeOf<string | null | undefined>()
-  })
-
-  it('neither the store invite nor the MCP receipt returns a token', () => {
-    expectTypeOf<MerchantInviteResponse>().not.toHaveProperty('invitation_token')
-    type Receipt = NonNullable<SpecSchema<'McpFullContent'>['_meta']['x402/payment-response']>
-    expectTypeOf<Receipt>().toHaveProperty('transaction')
-    expectTypeOf<Receipt>().not.toHaveProperty('accessToken')
-  })
-
   it('a publication work carries its labels', () => {
     type Work = SpecSchema<'PublicationWork'>
     expectTypeOf<PublicationWork>().toEqualTypeOf<Work>()
@@ -384,5 +373,29 @@ describe('API 4c5f4a56 sync', () => {
     expectTypeOf<
       'spending_limit_cents' extends keyof UserApiKeyCreateRequest ? true : false
     >().toEqualTypeOf<false>()
+  })
+})
+
+describe('API 513066b3 sync', () => {
+  it('an MCP key names its store', () => {
+    expectTypeOf<McpApiKey['store_name']>().toEqualTypeOf<string | null | undefined>()
+    expectTypeOf<McpApiKeyCreateResponse['store_name']>().toEqualTypeOf<string | null | undefined>()
+  })
+
+  it('neither the store invite nor the MCP receipt returns a token', () => {
+    expectTypeOf<MerchantInviteResponse>().not.toHaveProperty('invitation_token')
+    type Receipt = NonNullable<SpecSchema<'McpFullContent'>['_meta']['x402/payment-response']>
+    expectTypeOf<Receipt>().toHaveProperty('transaction')
+    expectTypeOf<Receipt>().not.toHaveProperty('accessToken')
+  })
+
+  it('search and purchases describe an earnings-call transcript', () => {
+    type Call = SpecSchema<'ContentSearchEarningsConferenceCall'> | null
+    expectTypeOf<ContentSearchResult['earnings_call']>().toEqualTypeOf<Call>()
+    expectTypeOf<NonNullable<PurchaseResponse['content']>['earnings_call']>().toEqualTypeOf<Call>()
+    expectTypeOf<ContentSearchRequest['fiscal_year']>().toEqualTypeOf<number | null | undefined>()
+    expectTypeOf<ContentSearchRequest['fiscal_quarter']>().toEqualTypeOf<
+      number | null | undefined
+    >()
   })
 })

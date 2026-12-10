@@ -305,7 +305,8 @@ export type ContentSearchFiling = components['schemas']['ContentSearchFiling']
  * A purchase's licence document, as `purchases.licenseDocument(id)` returns it.
  *
  * The body is raw bytes rather than decoded JSON, because the document is whatever the
- * work's source served: usually a PDF, Markdown for an SEC filing, or anything else.
+ * work's source served: usually a PDF, Markdown for LedeWire's own terms (an SEC
+ * filing, an earnings-call transcript or a Store's work), or anything else.
  * `ArrayBuffer` is used because it works the same in Node, browsers and edge runtimes:
  * wrap it with `Buffer.from(body)` in Node, `new Blob([body], { type: contentType })` in a
  * browser, or `new TextDecoder().decode(body)` for a `text/*` type.

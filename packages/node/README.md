@@ -578,7 +578,8 @@ as on older purchases; `null` never means "no rights"), plus
 
 When `license.document_url` is set, `purchases.licenseDocument()` downloads the document.
 It is not JSON: you get `{ body: ArrayBuffer, contentType }`, usually `application/pdf`,
-or `text/markdown` for an SEC filing's terms.
+or `text/markdown` for the terms of an SEC filing, earnings-call
+transcript or Store work.
 
 ```ts
 import { writeFile } from 'node:fs/promises'

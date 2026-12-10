@@ -502,7 +502,8 @@ if (purchase.content_body) {
         <code>client.purchases.licenseDocument(id)</code> downloads the document
         <code>license.document_url</code> points at. It is not JSON: it resolves to
         <code>{ body: ArrayBuffer, contentType }</code>, usually <code>application/pdf</code>, or
-        <code>text/markdown</code> for an SEC filing's terms. A missing, incomplete or uncaptured
+        <code>text/markdown</code> for the terms of an SEC filing, earnings-call transcript or
+        Store work. A missing, incomplete or uncaptured
         purchase throws <code>NotFoundError</code>; a non-buyer credential throws
         <code>ForbiddenError</code>.
       </p>

@@ -190,7 +190,7 @@ lw.purchases.list()                                   → Promise<PurchaseRespon
 lw.purchases.get(purchaseId: string)                  → Promise<PurchaseResponse>
 lw.purchases.licenseDocument(purchaseId: string)      → Promise<LicenseDocument>
 // LicenseDocument: { body: ArrayBuffer, contentType: string } — not JSON. Usually
-// application/pdf; text/markdown for an SEC filing. contentType is the server's header
+// application/pdf; text/markdown for an SEC filing, earnings-call transcript or Store work. contentType is the server's header
 // verbatim ('application/octet-stream' if absent). Throws AuthError 401, ForbiddenError
 // 403 (not a buyer credential), NotFoundError 404 (unknown, not completed, or not captured).
 // The type is chosen by the work's source: offer it as a download, never render it inline.

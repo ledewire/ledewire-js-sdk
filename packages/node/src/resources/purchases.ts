@@ -137,10 +137,11 @@ export class PurchasesNamespace {
    * Downloads the licence document one of the buyer's own purchases was delivered
    * under — the URL a purchase's `license.document_url` points at.
    *
-   * For a brokered work, this is the licence document the work's source granted, as
-   * LedeWire captured it at purchase time (usually `application/pdf`). For an SEC
-   * filing (`license.type === 'public-domain'`), it is LedeWire's terms for SEC filings
-   * as `text/markdown`, in the version the filing was delivered under.
+   * This is the licence document the work's source granted, as LedeWire captured it at
+   * purchase time (usually `application/pdf`). For an SEC filing (`license.type` is
+   * `public-domain`), an earnings-call transcript (`internal-use`) or a Store's work
+   * (`single-use`), it is LedeWire's own terms as `text/markdown`, in the version the
+   * work was delivered under.
    *
    * The response is not JSON, so the bytes come back as an `ArrayBuffer` with the
    * server's `Content-Type` — see {@link LicenseDocument}. The type is chosen by the
