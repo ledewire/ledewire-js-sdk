@@ -58,8 +58,8 @@ export class PurchasesNamespace {
    *   again at the new price. A `422` also covers `insufficient_funds` and the
    *   brokered-delivery refusals, which carry an `error.type`. A Buyer over their
    *   limit on SEC requests gets `retrieval_failed` for an SEC filing, with nothing
-   *   charged; it clears a moment later. (`not_subscribed` is no longer returned:
-   *   SEC filings are open to every signed-in Buyer.)
+   *   charged; it clears a moment later. `not_subscribed` means the Buyer's
+   *   Company has no access to the work.
    * @throws {RateLimitError} `429` — more than 60 purchases a minute by this
    *   Buyer, counted across REST, MCP and x402. Nothing is charged. Wait
    *   `err.retryAfter` seconds.
@@ -137,10 +137,11 @@ export class PurchasesNamespace {
    * Downloads the licence document one of the buyer's own purchases was delivered
    * under — the URL a purchase's `license.document_url` points at.
    *
-   * For a brokered work, this is the licence document the work's source granted, as
-   * LedeWire captured it at purchase time (usually `application/pdf`). For an SEC
-   * filing (`license.type === 'public-domain'`), it is LedeWire's terms for SEC filings
-   * as `text/markdown`, in the version the filing was delivered under.
+   * This is the licence document the work's source granted, as LedeWire captured it at
+   * purchase time (usually `application/pdf`). For an SEC filing (`license.type` is
+   * `public-domain`), an earnings-call transcript (`internal-use`) or a Store's work
+   * (`single-use`), it is LedeWire's own terms as `text/markdown`, in the version the
+   * work was delivered under.
    *
    * The response is not JSON, so the bytes come back as an `ArrayBuffer` with the
    * server's `Content-Type` — see {@link LicenseDocument}. The type is chosen by the

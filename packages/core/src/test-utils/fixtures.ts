@@ -389,6 +389,7 @@ export function purchaseResponseFixture(
       resource_url: null,
       publication: null,
       filing: null,
+      earnings_call: null,
     },
     buyer_id: 'user-id-1',
     buyer: { id: 'user-id-1', name: 'Test Buyer' },
@@ -605,6 +606,7 @@ export function mcpApiKeyFixture(overrides?: Partial<McpApiKeySchema>): McpApiKe
     can_search: true,
     can_purchase: false,
     store_id: null,
+    store_name: null,
     can_manage_content: false,
     can_read_analytics: false,
     last_used_at: null,
@@ -628,6 +630,7 @@ export function mcpApiKeyCreateResponseFixture(
     can_search: true,
     can_purchase: false,
     store_id: null,
+    store_name: null,
     can_manage_content: false,
     can_read_analytics: false,
     ...overrides,
@@ -674,6 +677,7 @@ export function contentSearchResultFixture(
     citation_count: 0,
     publication: null,
     filing: null,
+    earnings_call: null,
     ...overrides,
   }
 }

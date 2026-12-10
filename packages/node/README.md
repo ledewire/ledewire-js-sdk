@@ -286,8 +286,8 @@ const buyer = buyers.find((b) => b.buyer_ref === sale.buyer_ref)
 
 ### Store invitations
 
-`merchant.users.invite()` emails an `invitation_token` to someone without an account. Show the
-invitation with the public `auth.getInviteInfo()`, then let the invitee join through
+`merchant.users.invite()` emails an `invitation_token` to someone without an account. The token is
+only in that email: it is not returned to you. Show the invitation with the public `auth.getInviteInfo()`, then let the invitee join through
 `auth.signup()` / `auth.loginWithGoogle()` with `invitation_token`, or, if they are already a
 merchant, through `merchant.auth.acceptInvitation()`:
 
@@ -550,10 +550,12 @@ try {
 ```
 
 Narrow to one Publication with `publication` (its id, or its exact name in any case).
-To search SEC EDGAR filings, pass `form_type`, `ticker` or `cik`: only filings come back,
-and `query` can be left out to list them newest first. Each result's `filing` describes
+To search SEC EDGAR filings, pass `form_type` or `cik`: only filings come back, and `query`
+can be left out to list them newest first. `ticker` does the same for one company's filings
+and earnings-call transcripts, and `fiscal_year` and `fiscal_quarter` keep only transcripts. Each result's `filing` describes
 the filing (`filer_name`, `ticker`, `cik`, `form_type`, `filing_date`,
-`period_of_report`, `accession_number`), and is `null` for every other work.
+`period_of_report`, `accession_number`), and is `null` for every other work; `earnings_call`
+describes a transcript. Transcripts are shown only to Buyers whose Company has access to them.
 Filings are shown to every signed-in Buyer, up to that Buyer's limit on SEC requests;
 over it, the search returns what it could with `partial_results: true`.
 
@@ -567,15 +569,17 @@ for (const result of data) {
 
 ## Example: Purchase Licences
 
-Every purchase carries `license` (a `PurchaseLicense`, or `null` when none was recorded —
-every Store work, and older brokered purchases; `null` never means "no rights"), plus
+Every purchase carries `license` (a `PurchaseLicense`, or `null` when none was recorded,
+as on older purchases; `null` never means "no rights"), plus
 `content.publication` (the brokered work's Publication, or `null`) and `content.filing`
 (the SEC filing, or `null`). `license.type` is the source's own licence type, such as
-`ON_DEMAND_LICENSE`, `ON_DEMAND_FULL_USE_LICENSE` or `public-domain` for an SEC filing.
+`ON_DEMAND_LICENSE`, `ON_DEMAND_FULL_USE_LICENSE`, `public-domain` for an SEC filing,
+`internal-use` for an earnings-call transcript or `single-use` for a Store's work.
 
 When `license.document_url` is set, `purchases.licenseDocument()` downloads the document.
 It is not JSON: you get `{ body: ArrayBuffer, contentType }`, usually `application/pdf`,
-or `text/markdown` for an SEC filing's terms.
+or `text/markdown` for the terms of an SEC filing, earnings-call
+transcript or Store work.
 
 ```ts
 import { writeFile } from 'node:fs/promises'

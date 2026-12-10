@@ -15,14 +15,16 @@
 <div class="tsd-comment tsd-typography"><p>Body for <code>POST /v1/content/search</code>. Every field is optional. <code>limit</code> defaults to 20 on
 the server, though the generated schema marks it required, so it is made optional here.</p>
 <p><code>publication</code> keeps only works from one Publication (its <code>id</code>, or its exact <code>name</code> in any
-case). <code>form_type</code>, <code>ticker</code> and <code>cik</code> keep only SEC EDGAR filings, and let <code>query</code> be
-omitted to list the filings they name, newest first. <code>form_type</code> includes amendments
-(<code>10-K</code> also returns <code>10-K/A</code>).</p>
+case). <code>form_type</code> and <code>cik</code> keep only SEC EDGAR filings, and <code>ticker</code> one company's
+filings and earnings-call transcripts. With any of the three, <code>query</code> may be omitted to
+list the works they name, newest first. <code>form_type</code> includes amendments (<code>10-K</code> also
+returns <code>10-K/A</code>). <code>fiscal_year</code> and <code>fiscal_quarter</code> keep only earnings-call
+transcripts, and need a company, named by <code>ticker</code> or in <code>query</code>.</p>
 <p>This is the buyer's search, the request <code>content.search()</code> takes. A Store's search of its
 own content is <code>MerchantContentSearchRequest</code>.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in core/dist/index.d.ts:12531</li></ul></aside></div>
+<li>Defined in core/dist/index.d.ts:12611</li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

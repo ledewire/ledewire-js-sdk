@@ -128,7 +128,6 @@ describe('merchant.users.invite', () => {
 
   it('returns a MerchantInviteResponse when the user does not yet have an account', async () => {
     const inviteFixture = {
-      invitation_token: 'tok-abc123',
       email: 'new@example.com',
       role: null,
       is_author: true,

@@ -14,13 +14,14 @@
 <div class="tsd-signature"><span class="tsd-kind-type-alias">PurchaseLicense</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">components</span><span class="tsd-signature-symbol">[</span><span class="tsd-signature-type">&quot;schemas&quot;</span><span class="tsd-signature-symbol">]</span><span class="tsd-signature-symbol">[</span><span class="tsd-signature-type">&quot;PurchaseLicense&quot;</span><span class="tsd-signature-symbol">]</span></div>
 <div class="tsd-comment tsd-typography"><p>The licence one purchase was delivered under, exactly as the work's source granted it.</p>
 <p><code>type</code> is the source's own licence type: <code>ON_DEMAND_LICENSE</code> (partial use),
-<code>ON_DEMAND_FULL_USE_LICENSE</code> (full use) or <code>public-domain</code> (an SEC filing), and a source
-may add others. <code>permissions</code> lists what was granted (e.g. <code>PARTIAL_USE</code>), empty for
-<code>public-domain</code>. <code>document_url</code> points at <code>/v1/purchases/{id}/license_document</code>, which
+<code>ON_DEMAND_FULL_USE_LICENSE</code> (full use), <code>public-domain</code> (an SEC filing), <code>internal-use</code>
+(an earnings-call transcript) or <code>single-use</code> (a Store's work), and a source may add
+others. <code>permissions</code> lists what was granted (e.g. <code>PARTIAL_USE</code>), empty for
+<code>public-domain</code>, <code>internal-use</code> and <code>single-use</code>. <code>document_url</code> points at <code>/v1/purchases/{id}/license_document</code>, which
 <code>purchases.licenseDocument(id)</code> downloads; it is <code>null</code> until the document is captured.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in core/dist/index.d.ts:12333</li></ul></aside></div>
+<li>Defined in core/dist/index.d.ts:12408</li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

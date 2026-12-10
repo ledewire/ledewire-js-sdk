@@ -5639,7 +5639,7 @@ export interface paths {
      * Search LedeWire for content from every Store and every Publication
      * @description A signed-in Buyer's LedeWire search, the same search as MCP `search_content`: works from every Store and brokered works from every Publication, taken in turn, each in its own order of relevance. Each brokered work names its Publication. Unlisted and archived works never appear.
      *
-     *     Paged by one opaque cursor. Send each page's `next_cursor` back as `cursor`, with the same `query`, `tags`, `max_price_cents`, `metadata`, `publication` and `limit`, until it comes back null. A page never holds more than `limit` rows. A cursor lasts 24 hours. Without a `query`, only Store works are searched, unless `form_type`, `ticker` or `cik` lists SEC filings.
+     *     Paged by one opaque cursor. Send each page's `next_cursor` back as `cursor`, with the same `query`, `tags`, `max_price_cents`, `metadata`, `publication`, `form_type`, `ticker`, `cik`, `fiscal_year`, `fiscal_quarter` and `limit`, until it comes back null. A page never holds more than `limit` rows. A cursor lasts 24 hours. Without a `query`, only Store works are searched, unless a filter names works, which are then listed newest first: `form_type` and `cik` list SEC filings, `ticker` a company's SEC filings and earnings-call transcripts, and `fiscal_year` and `fiscal_quarter` that company's transcripts of the period.
      *
      *     When part of the search cannot be run the call still succeeds, with what could be found and `partial_results: true`. A Buyer over their limit on SEC requests gets the same. `next_cursor` then still points at what was missed, so sending it asks for it again. `unavailable_providers` is deprecated and always empty.
      *
@@ -5911,7 +5911,7 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse']
           }
         }
-        /** @description Unprocessable Content. Either `price_cents` does not match the work's current price (a plain message, no `error.type`), or the purchase was refused with an `error.type`: `insufficient_funds` (the wallet cannot cover the price; the body is an `InsufficientFundsError`), or one of the brokered-delivery refusals `retrieval_failed`, `not_licensable`, `not_found`, `price_drifted` and `client_error` (see `ErrorResponse.error.type` for what each means). `client_error` also covers a purchase that could not be recorded. A Buyer over their limit on SEC requests gets `retrieval_failed` for an SEC filing, with nothing charged or fetched; a moment later it clears, and a Company's Subscription raises the limit. No work currently returns `not_subscribed`. */
+        /** @description Unprocessable Content. Either `price_cents` does not match the work's current price (a plain message, no `error.type`), or the purchase was refused with an `error.type`: `insufficient_funds` (the wallet cannot cover the price; the body is an `InsufficientFundsError`), or one of the brokered-delivery refusals `retrieval_failed`, `not_licensable`, `not_found`, `price_drifted` and `client_error` (see `ErrorResponse.error.type` for what each means). `client_error` also covers a purchase that could not be recorded. A Buyer over their limit on SEC requests gets `retrieval_failed` for an SEC filing, with nothing charged or fetched; a moment later it clears, and a Company's Subscription raises the limit. An SEC filing is delivered with its EX-99 exhibits after its main document, and is refused as its main document would be (`retrieval_failed`, `not_found`) when sec.gov fails one of them, rather than delivered without it. `not_subscribed` answers a work the Buyer's Company has no access to. */
         422: {
           headers: {
             [name: string]: unknown
@@ -6019,7 +6019,7 @@ export interface paths {
     }
     /**
      * Get a purchase's licence document
-     * @description The licence document one of the caller's own purchases was delivered under, as Ledewire captured it from the work's source: the bytes, with the content type the source served them as (usually `application/pdf`). For an SEC filing, Ledewire's terms for SEC filings in the version it was delivered under, as `text/markdown`. Always sent as an attachment. This is where a purchase's `license.document_url` points. Requires a buyer token, or an MCP API key with the `mcp:search` scope sent as `Bearer <key>:<secret>`. Another buyer's purchase, a purchase that is not completed, and one whose document has not been captured all answer 404, exactly as an unknown id does.
+     * @description The licence document one of the caller's own purchases was delivered under, as Ledewire captured it from the work's source: the bytes, with the content type the source served them as (usually `application/pdf`). For an SEC filing, Ledewire's terms for SEC filings in the version it was delivered under, as `text/markdown`, and for an earnings-call transcript, Ledewire's terms for earnings-call transcripts in the same way. Always sent as an attachment. This is where a purchase's `license.document_url` points. Requires a buyer token, or an MCP API key with the `mcp:search` scope sent as `Bearer <key>:<secret>`. Another buyer's purchase, a purchase that is not completed, and one whose document has not been captured all answer 404, exactly as an unknown id does.
      */
     get: {
       parameters: {
@@ -7147,7 +7147,7 @@ export interface paths {
     /**
      * JSON Web Key Set for x402 accessToken verification
      * @description Publishes the RS256 public key used to sign `accessToken` values included in `PAYMENT-RESPONSE`. Third-party proxies and CMS plugins fetch this once (and cache it for 24 hours) to verify access tokens offline without calling Ledewire on every request.
-     *     Standard JWKS format (RFC 7517). The `kid` claim in the access token matches the `kid` in the JWKS entry.
+     *     Standard JWKS format (RFC 7517). Select the key whose `kid` equals the `kid` in the access token's JWS header. Each `kid` is the key's RFC 7638 thumbprint, so every environment's key has its own. During a key rotation the set holds more than one key; on an unknown `kid`, re-fetch this document before rejecting.
      */
     get: {
       parameters: {
@@ -7200,9 +7200,9 @@ export interface paths {
     }
     /**
      * List the publications available to license
-     * @description Every Publication the Broker reports as ready to license, ordered by name. Served from our own registry, reconciled daily against the Broker's directory, so it answers even while the Broker is unreachable.
+     * @description Every Publication reported to us as ready to license, ordered by name. Served from our own registry, reconciled daily against the directory of titles offered to us, so it answers even while that directory is unreachable.
      *
-     *     Licensability is the only filter. A publication that publishes no `FULL_USE` rate is listed and flagged `bulk_licensable: false` rather than omitted, and nothing is hidden for its page types, article lengths or perceived value.
+     *     Licensability is the only filter. A publication that publishes no `FULL_USE` rate, or whose work we checked at the last daily check was not offered under one, is listed and flagged `bulk_licensable: false` rather than omitted, and nothing is hidden for its page types, article lengths or perceived value.
      *
      *     `q`, `bulk_licensable` and `topics[]` narrow the list on the server and combine with AND; `pagination` counts the filtered set. Without any of them, the list is unfiltered. `unclassified_count` is how many listed publications have no Topics yet, whatever the filter, so a Topic-filtered page that may be incomplete says so.
      *
@@ -7288,7 +7288,7 @@ export interface paths {
     }
     /**
      * Get one publication
-     * @description One Publication, exactly as its row in `GET /v1/publications`. Served from the same registry, so it answers even while the Broker is unreachable, and an id the list would not show to this caller (not ready to license, withdrawn, or listed only to signed-in Buyers when no token is sent) is a 404 here too.
+     * @description One Publication, exactly as its row in `GET /v1/publications`. Served from the same registry, so it answers even while the directory behind it is unreachable, and an id the list would not show to this caller (not ready to license, withdrawn, or listed only to signed-in Buyers when no token is sent) is a 404 here too.
      *
      *     **Authorization:** none, or a **Buyer token**, as on `GET /v1/publications`.
      */
@@ -7364,7 +7364,7 @@ export interface paths {
      *
      *     Every work carries a `page_kind` and up to three `topics`, each with its basis. Pass `page_kind` to keep only works of that kind: each page is read from the catalog first and then filtered, so a filtered page may be short or empty while `next_cursor` is not null. Labels describe works and never exclude one on their own.
      *
-     *     **Authorization:** none.
+     *     **Authorization:** none, or a **Buyer token**, as on `GET /v1/publications`. Some of the Publications listed only to signed-in Buyers have no works to list here, and answer 422.
      */
     get: {
       parameters: {
@@ -7377,9 +7377,16 @@ export interface paths {
           cursor?: string
           /** @description Works per page. Defaults to the maximum. */
           limit?: number
-          /** @description Only works of this Page kind, from each page. Omit for every work. A filtered page may be empty with a non-null `next_cursor`. */
+          /** @description Only works of this Page kind, from each page. Omit for every work. A filtered page may be empty with a non-null `next_cursor`. `discussion` is a forum thread or other member discussion; `data` is a page that mainly presents data, such as a price or rate table. */
           page_kind?:
-            'article' | 'section_index' | 'homepage' | 'media' | 'utility' | 'unclassified'
+            | 'article'
+            | 'discussion'
+            | 'data'
+            | 'section_index'
+            | 'homepage'
+            | 'media'
+            | 'utility'
+            | 'unclassified'
         }
         header?: never
         path: {
@@ -7407,7 +7414,25 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse']
           }
         }
-        /** @description No listed publication has that id */
+        /** @description An `Authorization` header that is not a valid Buyer token (`Request must include a valid Bearer Token`, `Invalid token`, `User not found`), or a deactivated Machine user (`Machine user is deactivated`). Leave the header out to browse anonymously. */
+        401: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description The token is not a buyer token (`Invalid Role`). */
+        403: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description No publication listed to this caller has that id */
         404: {
           headers: {
             [name: string]: unknown
@@ -7416,10 +7441,19 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse']
           }
         }
-        /** @description Too many requests from this address — 15 a minute per source IP, because every request is a live call to the Broker. Waiting `Retry-After` seconds is always enough. */
+        /** @description This Publication is listed to this caller, but its works cannot be listed (`Listing works is not supported for this publication. Search its works instead, with its id as publication.`). Find them with `POST /v1/content/search`. */
+        422: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Too many requests, because every one is a live call to the Publication's catalog: more than 15 a minute from this Buyer, or from this address when the caller is not signed in; or more than the catalog can take for now, when `error.type` is `rate_limited`. That second limit gives a signed-in Buyer a share of their own and every caller who is not signed in one between them, so send the Buyer's token when there is one. Wait `Retry-After` seconds and send the same request again. */
         429: {
           headers: {
-            /** @description Seconds to wait. Always the full window (60), so an upper bound: the window opened at this address's first request and may close sooner. */
+            /** @description Seconds to wait before sending the request again. */
             'Retry-After'?: number
             [name: string]: unknown
           }
@@ -7427,7 +7461,7 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse']
           }
         }
-        /** @description The Broker's catalog could not be read, even after retrying */
+        /** @description The Publication's catalog could not be read, even after retrying */
         502: {
           headers: {
             [name: string]: unknown
@@ -7500,7 +7534,7 @@ export interface paths {
     put?: never
     /**
      * Submit a Selection and open a Bulk acquisition
-     * @description Uploads the list of works a Buyer wants and returns the acquisition that will carry its quote. Returns in milliseconds: nothing here calls the broker.
+     * @description Uploads the list of works a Buyer wants and returns the acquisition that will carry its quote. Returns in milliseconds: nothing here calls the source.
      *
      *     **Quoting is asynchronous.** Resolving rates for 10,000 works is roughly 200 upstream batch calls under undocumented limits, so the response comes back `quote_state: pending` with a snapshot the Buyer can already read, and pricing runs behind it. Poll `GET /v1/acquisitions/{id}` until `quote_state` is `ready`.
      *
@@ -7570,7 +7604,7 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse']
           }
         }
-        /** @description No broker store is configured, so there is nothing bulk may run against. */
+        /** @description No store for brokered sales is configured, so there is nothing bulk may run against. */
         503: {
           headers: {
             [name: string]: unknown
@@ -7851,7 +7885,7 @@ export interface paths {
     put?: never
     /**
      * Place the hold and start the run
-     * @description The one moment a Bulk acquisition's money is committed. Funds move from the wallet to held funds for the stated maximum chargeable total, and retrieval begins off the request thread — 10,000 works is 10,000 round trips against a broker with no bulk primitive, so this returns immediately and the Buyer polls the acquisition.
+     * @description The one moment a Bulk acquisition's money is committed. Funds move from the wallet to held funds for the stated maximum chargeable total, and retrieval begins off the request thread — 10,000 works is 10,000 round trips to a source with no bulk primitive, so this returns immediately and the Buyer polls the acquisition.
      *
      *     Two constraints are checked and they are not the same constraint. **Wallet balance** asks whether the Buyer has the money; **cap headroom** asks whether they are allowed to spend it today. The cap is read first and answered in its own terms, because sending a capped-out Buyer to add funds would send them to do something that cannot work.
      *
@@ -9141,10 +9175,9 @@ export interface paths {
      *     2. Retry call with `_meta: { "x402/payment": { scheme: "ledewire-wallet", payload: { nonce: "..." } } }`
      *        → purchase is settled and full content is returned.
      *
-     *     3. On success (new purchase or already purchased), the response includes
-     *        `_meta["x402/payment-response"].accessToken` for offline verification via
-     *        `GET /.well-known/x402-jwks.json`. It is null when the receipt could not be
-     *        signed; the content is delivered either way.
+     *     3. On success, the response includes a receipt in `_meta["x402/payment-response"]`:
+     *        `success`, `transaction` (the purchase id), `network` and `payer`. Unlike the HTTP
+     *        x402 `PAYMENT-RESPONSE`, it carries no signed `accessToken`.
      */
     post: operations['mcpCall']
     /**
@@ -9167,12 +9200,14 @@ export interface paths {
     /**
      * List active MCP API keys
      * @description Returns all non-revoked MCP API keys for the authenticated user, ordered by `created_at DESC`. Revoked keys are excluded; keys issued by the OAuth flow are listed too, including expired ones, since only revocation removes a key from this list. The secret is never returned after initial creation.
+     *     Accepts a buyer token or a merchant token. Both name the same user, so both list the same keys.
      */
     get: operations['listMcpKeys']
     put?: never
     /**
      * Create an MCP API key
      * @description Creates a new MCP API key for the authenticated user. The `secret` is returned **once only** in this response — it cannot be retrieved again. Store it immediately. To change permissions, revoke the key and create a new one.
+     *     Accepts a buyer token or a merchant token, so a Store owner or author signed in through merchant login can create a Store-scoped key. A merchant token cannot create a key with `can_purchase`, which spends from the user's own wallet.
      */
     post: operations['createMcpKey']
     delete?: never
@@ -9196,7 +9231,7 @@ export interface paths {
     post?: never
     /**
      * Revoke an MCP API key
-     * @description Soft-deletes the key by setting `revoked_at`. The row is retained for audit purposes but will be rejected by all MCP tool calls immediately. Only the key owner can revoke it.
+     * @description Soft-deletes the key by setting `revoked_at`. The row is retained for audit purposes but will be rejected by all MCP tool calls immediately. Only the key owner can revoke it, with a buyer token or a merchant token.
      */
     delete: operations['revokeMcpKey']
     options?: never
@@ -9329,7 +9364,7 @@ export interface components {
         code: number
         message: string
         /**
-         * @description Machine-readable reason, present on refusals that carry one. Branch on this rather than on `message`, which is prose and may be reworded. `retrieval_failed` is transient and worth retrying; `not_licensable` means report it undelivered; `not_found` means the publisher no longer has the work, so report it undelivered and do not retry; `price_drifted` means re-quote; `client_error` is ours to fix and must never be retried unchanged; `insufficient_funds` is cleared by funding the wallet and `daily_spend_cap_reached` deliberately is not; no work currently returns `not_subscribed`, which stays so that clients matching on it keep working. Each code means the same whichever kind of work was being bought.
+         * @description Machine-readable reason, present on refusals that carry one. Branch on this rather than on `message`, which is prose and may be reworded. `retrieval_failed` is transient and worth retrying; `not_licensable` means report it undelivered; `not_found` means the publisher no longer has the work, so report it undelivered and do not retry; `price_drifted` means re-quote; `client_error` is ours to fix and must never be retried unchanged; `insufficient_funds` is cleared by funding the wallet and `daily_spend_cap_reached` deliberately is not; `not_subscribed` means the Buyer's Company has no access to the work, and is not retried. Each code means the same whichever kind of work was being bought.
          *
          *     On the Bulk acquisition steps: `exclusions_unacknowledged` means post the acknowledgement first; `quote_not_ready` means keep polling a `pending` quote or re-quote a `failed` one (`quote_state` says which); `quote_expired` and `quote_in_progress` mean re-quote, and wait for the re-quote already running; `invalid_acquisition_state` means re-read the acquisition (`status` and `expected_status` are alongside); `nothing_to_hold` means every work was excluded and a different selection is needed; `run_not_started` means the run could not be queued, so nothing was held and the same authorization is safe to retry. `selection_too_large` (with `maximum` and `submitted`) means trim the Selection; `selection_value_too_large` (with `maximum_cents` and `submitted`) means split it into two acquisitions.
          *
@@ -9338,6 +9373,8 @@ export interface components {
          *     `email_not_verified` is a Google sign-in refused because Google has not verified the account's email address; signing in again will not help until the address is verified with Google.
          *
          *     `invalid_cursor` is a search `cursor` that cannot be used: invalid, expired, in an older format, or issued for a different search. Drop it and start again from the first page, without a cursor; the same cursor never succeeds on retry.
+         *
+         *     `rate_limited` is a page of a Publication's works its catalog cannot take for now: wait `retry_after` seconds (alongside, and in `Retry-After`) and send the same request again.
          *
          *     On `GET /v1/x402/contents/{id}`, a refused signed payment's `error.type` is its refusal code, the same as the fresh `PAYMENT-REQUIRED` challenge's `error`: `unknown_payment_key`, `invalid_ledewire_wallet_signature`, `recipient_mismatch`, `amount_mismatch`, `resource_mismatch`, `payment_authorization_expired` or `nonce_already_used` (see `X402PaymentRequired.error` for each). None succeeds if the same payment is sent again: sign a new Payment authorization. `authorization_amount_mismatch` is the purchase refusing a signed price that is no longer the work's price, and `nonce_already_used` a purchase already holding the Payment key and nonce; on x402 they are answered as `amount_mismatch` and `nonce_already_used`.
          * @enum {string}
@@ -9363,6 +9400,7 @@ export interface components {
           | 'invitation_not_accepted'
           | 'email_not_verified'
           | 'invalid_cursor'
+          | 'rate_limited'
           | 'unknown_payment_key'
           | 'invalid_ledewire_wallet_signature'
           | 'recipient_mismatch'
@@ -9780,6 +9818,8 @@ export interface components {
       can_purchase: boolean
       /** Format: uuid */
       store_id?: string | null
+      /** @description The name of the Store `store_id` names. Null when the key is bound to no Store, or that Store has no name. */
+      store_name?: string | null
       can_manage_content: boolean
       can_read_analytics: boolean
     }
@@ -9792,6 +9832,8 @@ export interface components {
       can_purchase: boolean
       /** Format: uuid */
       store_id?: string | null
+      /** @description The name of the Store `store_id` names. Null when the key is bound to no Store, or that Store has no name. */
+      store_name?: string | null
       can_manage_content: boolean
       can_read_analytics: boolean
       /** Format: date-time */
@@ -9826,7 +9868,7 @@ export interface components {
       abstract: string | null
       /** @description DOI URL for academic works. Null for non-academic content or unknown values. */
       doi: string | null
-      /** @description When the work was published. For an SEC filing, the filing date: the day it was filed, as `YYYY-MM-DD`. For any other work from a Publication, the date the work's own page reports, as `YYYY-MM-DDTHH:MM:SS` with no zone, because the page gives none. For academic works, the source's publication date. Null when it isn't known. Never filled from `last_modified_date`. */
+      /** @description When the work was published. For an SEC filing, the filing date: the day it was filed, as `YYYY-MM-DD`. For an earnings-call transcript, when the call was held, in ISO 8601 with the company's own offset. For any other work from a Publication, the date the work's own page reports, as `YYYY-MM-DDTHH:MM:SS` with no zone, because the page gives none. For academic works, the source's publication date. Null when it isn't known. Never filled from `last_modified_date`. */
       publication_date: string | null
       /** @description Null for an SEC filing. For any other work from a Publication, when the work's own page says it last changed, as `YYYY-MM-DDTHH:MM:SS` in UTC. Null when it isn't known. */
       last_modified_date: string | null
@@ -9834,6 +9876,30 @@ export interface components {
       citation_count: number | null
       /** @description For an SEC filing, who filed it and what it is; null for every other work. Always sent. Filings are shown to every signed-in Buyer, up to that Buyer's limit on SEC requests. */
       filing: components['schemas']['ContentSearchFiling'] | null
+      /** @description For an earnings-call transcript, which company's call it is and when; null for every other work. Always sent. Transcripts are shown only to signed-in Buyers whose Company has access to them. */
+      earnings_call: components['schemas']['ContentSearchEarningsConferenceCall'] | null
+    }
+    /** @description A public company's quarterly earnings call, as a search result describes its transcript. The fiscal year and quarter are the company's own, which may not match the calendar. */
+    ContentSearchEarningsConferenceCall: {
+      /** @example Apple Inc. */
+      company: string
+      /**
+       * @description The ticker the company is listed under on `exchange`.
+       * @example AAPL
+       */
+      ticker: string
+      /** @example NASDAQ */
+      exchange: string
+      /** @example 2025 */
+      fiscal_year: number
+      /** @example 4 */
+      fiscal_quarter: number
+      /**
+       * Format: date-time
+       * @description When the call was held, in ISO 8601 with the company's own offset.
+       * @example 2025-10-30T17:00:00-04:00
+       */
+      conference_date: string | null
     }
     /** @description An SEC filing's primary document, as a search result describes it. Its price is 0: the filing is public domain, and every signed-in Buyer may buy it. */
     ContentSearchFiling: {
@@ -9887,10 +9953,11 @@ export interface components {
       accession_number: string
     }
     McpContentSearchResult: components['schemas']['ContentSearchResult']
-    /** @description A `ContentSearchResult` as MCP `search_content` returns it, with the Topics of the Publication a brokered work comes from. `POST /v1/content/search` carries the same Topics as `publication.topics` instead. */
-    McpContentSearchResultWithTopics: components['schemas']['ContentSearchResult'] & {
+    /** @description A `ContentSearchResultWithPublication` as MCP `search_content` returns it: the same `publication` `POST /v1/content/search` carries, and `publication_topics`, deprecated, which repeats `publication.topics`. REST rows carry no `publication_topics`. */
+    McpContentSearchResultWithTopics: components['schemas']['ContentSearchResultWithPublication'] & {
       /**
-       * @description The Topics of the Publication this work comes from, when it is brokered and its URL's host is one of a listed Publication's domains (`www.` and letter case ignored). Empty when that Publication is not classified yet, when the host is on no listed Publication's domain, and for a work from a Ledewire store, which comes from no Publication. They describe the result and never decide whether it appears.
+       * @deprecated
+       * @description Deprecated: read `publication.topics`. Always equal to it, and empty where `publication` is null: for a work from a Ledewire store, and for a brokered work on no listed Publication's domain and not named by a URL Ledewire minted. Topics describe the result and never decide whether it appears.
        * @example [
        *       "business-and-finance",
        *       "personal-finance"
@@ -9898,9 +9965,9 @@ export interface components {
        */
       publication_topics: components['schemas']['TopicSlug'][]
     }
-    /** @description A `ContentSearchResult` as `POST /v1/content/search` returns it, naming the Publication a brokered work belongs to. MCP `search_content` results do not carry `publication`. */
+    /** @description A `ContentSearchResult` as `POST /v1/content/search` and MCP `search_content` return it, naming the Publication a brokered work belongs to, by the URL Ledewire minted for it or otherwise by its URL's host. Both name it the same way. */
     ContentSearchResultWithPublication: components['schemas']['ContentSearchResult'] & {
-      /** @description The Publication this work was published by, when it is brokered and its URL's host is one of a listed Publication's domains (`www.` and letter case ignored). Null for Store works and for brokered works on no listed Publication's domain. An SEC filing always names the Publication of SEC filings, which is listed only to signed-in Buyers. A work whose Publication is `bulk_licensable` can be added to a Selection for a Bulk acquisition. */
+      /** @description The Publication this work was published by, when it is brokered and its URL's host is one of a listed Publication's domains (`www.` and letter case ignored). A work with no address of its own, such as an earnings-call transcript, has a URL Ledewire minted on its own API host, and names the Publication that holds it (Earnings call transcripts) instead, while that Publication is live. Null otherwise: for Store works, and for brokered works on no listed Publication's domain. An SEC filing always names the Publication of SEC filings, which is listed only to signed-in Buyers. A work whose Publication is `bulk_licensable` can be added to a Selection for a Bulk acquisition. */
       publication: components['schemas']['ContentSearchPublication'] | null
     }
     /** @description The Publication a search result belongs to. `id` is the same id `GET /v1/publications` lists. */
@@ -9920,9 +9987,9 @@ export interface components {
        */
       topics: components['schemas']['TopicSlug'][]
     }
-    /** @description A Buyer's LedeWire search, across every Store's works and the brokered works of every Publication. Every field is optional. Without a `query` only Store works are searched, filtered by the rest, unless `form_type`, `ticker` or `cik` is given: then the SEC filings they name are listed, newest first. */
+    /** @description A Buyer's LedeWire search, across every Store's works and the brokered works of every Publication. Every field is optional. Without a `query` only Store works are searched, filtered by the rest, unless a filter names works, which are then listed newest first: `form_type` and `cik` list SEC filings, `ticker` a company's SEC filings and earnings-call transcripts, and `fiscal_year` and `fiscal_quarter` that company's transcripts of the period. */
     ContentSearchRequest: {
-      /** @description Full-text query. Brokered works are searched only when this is given, except SEC filings: `query` may be omitted when `form_type`, `ticker` or `cik` is given, to list the filings they name, newest first. */
+      /** @description Full-text query. Brokered works are searched only when this is given, except SEC filings and earnings-call transcripts: `query` may be omitted when `form_type`, `ticker` or `cik` is given, to list the works it names, newest first, and a fiscal filter needs a company, named by `ticker` without a query, or in `query`. */
       query?: string | null
       /** @description Only works carrying every one of these tags. */
       tags?: string[] | null
@@ -9940,7 +10007,7 @@ export interface components {
        */
       form_type?: '10-K' | '10-Q' | '8-K' | '20-F' | 'S-1' | 'DEF 14A' | null
       /**
-       * @description Only SEC filings by the company listed under this ticker. A ticker that is not listed matches nothing. Only an SEC filing matches it, so no other work is returned.
+       * @description Only works about the company listed under this ticker, such as "AAPL".
        * @example AAPL
        */
       ticker?: string | null
@@ -9949,7 +10016,17 @@ export interface components {
        * @example 320193
        */
       cik?: string | null
-      /** @description The previous page's `next_cursor`, sent with the same `query`, `tags`, `max_price_cents`, `metadata`, `publication`, `form_type`, `ticker`, `cik` and `limit`. A cursor sent with any of those changed, one more than 24 hours old, or one in an older format is refused with 422. Omit for the first page. */
+      /**
+       * @description Only earnings-call transcripts of this fiscal year, as the company reports it. Name the company in `query` or with `ticker`. Only an earnings-call transcript matches it, so no other work is returned.
+       * @example 2025
+       */
+      fiscal_year?: number | null
+      /**
+       * @description Only earnings-call transcripts of this fiscal quarter, as the company reports it. Name the company in `query` or with `ticker`. Only an earnings-call transcript matches it, so no other work is returned.
+       * @example 4
+       */
+      fiscal_quarter?: number | null
+      /** @description The previous page's `next_cursor`, sent with the same `query`, `tags`, `max_price_cents`, `metadata`, `publication`, `form_type`, `ticker`, `cik`, `fiscal_year`, `fiscal_quarter` and `limit`. A cursor sent with any of those changed, one more than 24 hours old, or one in an older format is refused with 422. Omit for the first page. */
       cursor?: string | null
       /**
        * @description The most rows a page holds, shared between Store works and brokered works. Room one leaves unused is filled from the Store works where it can be.
@@ -9984,16 +10061,15 @@ export interface components {
       content_uri?: string | null
       /** Format: date-time */
       purchased_at: string
-      /** @description The licence this work was delivered under, as granted on delivery — not the one asked for. Null when no licence was recorded: every purchase of a Store's work, and brokered purchases made before licences were recorded. Null means "not recorded", never "no rights granted". */
+      /** @description The licence this work was delivered under, as granted on delivery — not the one asked for. A Store's work is delivered under Ledewire's `single-use` licence. Null when no licence was recorded: purchases made before licences were recorded. Null means "not recorded", never "no rights granted". */
       license?: components['schemas']['PurchaseLicense'] | null
       _meta: {
+        /** @description The receipt for this purchase. Unlike the HTTP x402 `PAYMENT-RESPONSE`, it carries no signed `accessToken`: that token is for offline verifiers, not Agents. */
         'x402/payment-response': {
           success: boolean
           transaction: string
           network: string
           payer: string
-          /** @description Signed receipt for this purchase, verifiable against `/.well-known/x402-jwks.json`. Null when the receipt could not be signed — no signing key configured (development and test only; elsewhere a missing key is an error), or a configured key that will not load or sign. The work is still delivered. */
-          accessToken: string | null
         }
       }
     }
@@ -10016,24 +10092,24 @@ export interface components {
       price_cents: number
       /** Format: date-time */
       purchased_at: string
-      /** @description The licence this purchase was delivered under, as granted on delivery. Null when no licence was recorded: every purchase of a Store's work, and brokered purchases made before licences were recorded. Null means "not recorded", never "no rights granted". */
+      /** @description The licence this purchase was delivered under, as granted on delivery. A Store's work is delivered under Ledewire's `single-use` licence. Null when no licence was recorded: purchases made before licences were recorded. Null means "not recorded", never "no rights granted". */
       license: components['schemas']['PurchaseLicense'] | null
     }
-    /** @description The licence one purchase was delivered under, exactly as the work's source granted it. Ledewire buys each brokered work on the Buyer's behalf, and passes the source's licence through unchanged rather than restating it. The same on every purchase surface: `get_content`, `list_purchases`, x402 and `/v1/purchases`. */
+    /** @description The licence one purchase was delivered under, exactly as the work's source granted it. Ledewire buys each brokered work on the Buyer's behalf, and passes the source's licence through unchanged rather than restating it. A Store's work is sold under Ledewire's own `single-use` licence. The same on every purchase surface: `get_content`, `list_purchases`, x402 and `/v1/purchases`. */
     PurchaseLicense: {
       /**
-       * @description The licence type the work's source granted, in the source's own words. The known values are `ON_DEMAND_LICENSE` (partial use of the work), `ON_DEMAND_FULL_USE_LICENSE` (full use) and `public-domain` (an SEC filing: the work is not under copyright, so no use of it needs a licence). Which one a brokered work comes with depends on what its Publication licenses. A source may add others; read an unknown one as its licence document states it.
+       * @description The licence type the work's source granted, in the source's own words. The known values are `ON_DEMAND_LICENSE` (partial use of the work), `ON_DEMAND_FULL_USE_LICENSE` (full use), `public-domain` (an SEC filing: the work is not under copyright, so no use of it needs a licence), `internal-use` (an earnings-call transcript: use within the Buyer's own organisation, and nothing further) and `single-use` (a Store's work: for the Buyer who bought it alone, to keep and use as often as they like, and never to pass on). Which one a brokered work comes with depends on what its Publication licenses. A source may add others; read an unknown one as its licence document states it.
        * @example ON_DEMAND_LICENSE
        */
       type: string
       /**
-       * @description The permissions the source granted, in its own words, such as `PARTIAL_USE` and `FULL_USE`. Empty for a `public-domain` work, where nothing is granted because nothing needs to be.
+       * @description The permissions the source granted, in its own words, such as `PARTIAL_USE` and `FULL_USE`. Empty for a `public-domain` work, where nothing is granted because nothing needs to be, and for an `internal-use` or `single-use` work, whose licence type and terms are the whole grant.
        * @example [
        *       "PARTIAL_USE"
        *     ]
        */
       permissions: string[]
-      /** @description The terms this work was delivered under, or null where none are recorded. A Ledewire URL, `/v1/purchases/{id}/license_document`, readable with the credential that made the purchase. For a work its source licenses, the licence document the source granted, as Ledewire captured it when the work was bought, and null until it has been captured. For an SEC filing (`public-domain`), Ledewire's terms for SEC filings as Markdown, in the version the filing was delivered under: a later version of the terms does not change what an earlier purchase reports. */
+      /** @description The terms this work was delivered under, or null where none are recorded. A Ledewire URL, `/v1/purchases/{id}/license_document`, readable with the credential that made the purchase. For a work its source licenses, the licence document the source granted, as Ledewire captured it when the work was bought, and null until it has been captured. For an SEC filing (`public-domain`), Ledewire's terms for SEC filings as Markdown, in the version the filing was delivered under: a later version of the terms does not change what an earlier purchase reports. For an earnings-call transcript (`internal-use`), Ledewire's terms for earnings-call transcripts, in the same way. For a Store's work (`single-use`), Ledewire's single-use terms, in the same way. */
       document_url: string | null
     }
     /** @description The Publication a purchased work was published under. */
@@ -10459,8 +10535,8 @@ export interface components {
       /** @description Per-author fee override in basis points (0–10000). Overrides the store's `default_author_fee_bps`. `null` or omitted means the store default applies. */
       author_fee_bps?: number | null
     }
+    /** @description A pending invitation. Its token is emailed to the invitee and never returned here. */
     MerchantInviteResponse: {
-      invitation_token: string
       email: string
       /** @enum {string|null} */
       role: 'owner' | null
@@ -10925,6 +11001,8 @@ export interface components {
         publication: components['schemas']['PurchasePublication'] | null
         /** @description For an SEC filing, who filed it and what it is, as search described it. Null for every other work, and for a filing bought before its filer was recorded. */
         filing: components['schemas']['ContentSearchFiling'] | null
+        /** @description For an earnings-call transcript, which company's call it is and when, as search described it. Null for every other work. */
+        earnings_call: components['schemas']['ContentSearchEarningsConferenceCall'] | null
       }
       buyer_id: string
       buyer: {
@@ -10941,7 +11019,7 @@ export interface components {
         name: string
       }
       amount_cents: number
-      /** @description The licence this purchase was delivered under, as granted on delivery. Null when no licence was recorded: every purchase of a Store's work, and brokered purchases made before licences were recorded. Null means "not recorded", never "no rights granted". */
+      /** @description The licence this purchase was delivered under, as granted on delivery. A Store's work is delivered under Ledewire's `single-use` licence. Null when no licence was recorded: purchases made before licences were recorded. Null means "not recorded", never "no rights granted". */
       license: components['schemas']['PurchaseLicense'] | null
       /** Format: date-time */
       timestamp: string
@@ -11097,7 +11175,7 @@ export interface components {
       teaser: string
       /** @enum {string} */
       visibility: 'public' | 'unlisted' | 'private'
-      /** @description The work's descriptive metadata, as its Store recorded it. For a brokered work, only what describes the work itself: `publication_date`, `last_modified_date`, and the academic fields `authors`, `abstract`, `doi` and `cited_by_count` where known, and for an SEC filing `filing`: who filed it and what it is, shaped as `ContentSearchFiling`. */
+      /** @description The work's descriptive metadata, as its Store recorded it. For a brokered work, only what describes the work itself: `publication_date`, `last_modified_date`, and the academic fields `authors`, `abstract`, `doi` and `cited_by_count` where known, for an SEC filing `filing`: who filed it and what it is, shaped as `ContentSearchFiling`, and for an earnings-call transcript `earnings_call`, shaped as `ContentSearchEarningsConferenceCall`. */
       metadata?: {
         [key: string]: unknown
       }
@@ -11105,7 +11183,7 @@ export interface components {
       external_identifier?: string | null
       /** @description UUID of the settled Purchase record. Null for free content. */
       purchase_id?: string | null
-      /** @description The licence this purchase was delivered under, as on every purchase surface. Null for free content, and when no licence was recorded. */
+      /** @description The licence this purchase was delivered under, as on every purchase surface: for a Store's work, Ledewire's `single-use` licence. Null for free content, and when no licence was recorded. */
       license?: components['schemas']['PurchaseLicense'] | null
       /** @description Canonical URL of this content on its origin site. Set when content was registered via a pricing rule or manual resource_url assignment. */
       resource_url?: string | null
@@ -11141,7 +11219,7 @@ export interface components {
         use: 'sig'
         /** @enum {string} */
         alg: 'RS256'
-        /** @description Key ID. Matches the `kid` header claim in minted access tokens. */
+        /** @description Key ID: the key's RFC 7638 JWK thumbprint (SHA-256, base64url), so a different key always has a different `kid`. Matches the `kid` parameter in the JWS header of access tokens signed with this key. */
         kid: string
         /** @description RSA modulus (Base64url-encoded). */
         n: string
@@ -11162,12 +11240,12 @@ export interface components {
       /** @description The address after canonicalization — the identity function for a brokered work. Two rows that differ only in `www.`, a query string or a fragment name one work, and the second is excluded as a duplicate rather than bought twice. */
       canonical_url?: string | null
       /**
-       * @description What the quote said. `firm` was priced from a rate the broker answered with; `estimated` from a rate we already held because the broker could not be asked; `excluded` will not be bought.
+       * @description What the quote said. `firm` was priced from a rate we were quoted when we asked; `estimated` from a rate we already held because the source could not be asked; `excluded` will not be bought.
        * @enum {string}
        */
       line_state: 'pending' | 'firm' | 'estimated' | 'excluded'
       /**
-       * @description Present only on an excluded line. `excluded_rate_unavailable` is the one transient reason. `excluded_free_not_supported` is retired — a work published at zero is now included at no cost — and appears only on lines quoted before that; a re-quote prices them back in. `excluded_not_sold_in_bulk` is an SEC filing, which is sold one at a time and never in a Bulk acquisition.
+       * @description Present only on an excluded line. `excluded_rate_unavailable` is the one transient reason. `excluded_free_not_supported` is retired — a work published at zero is now included at no cost — and appears only on lines quoted before that; a re-quote prices them back in. `excluded_not_sold_in_bulk` is any work sold one at a time and never in a Bulk acquisition, such as an SEC filing or an earnings-call transcript.
        * @enum {string|null}
        */
       exclusion_reason?:
@@ -11210,10 +11288,18 @@ export interface components {
       /** @description How many times retrieval was tried, the successful attempt included. */
       attempts?: number | null
       /**
-       * @description What sort of page the work was, structurally, when this line was priced — the same label `PublicationWork` carries, recorded at pricing and kept for as long as the acquisition exists. A re-quote records it afresh. The four label fields are present together or not at all: absent on a line refused before pricing (for example a malformed or duplicate line, or a work refused when the Selection was sent) and on a line priced before labels were recorded. Labels describe a work and never gate it: no label excludes, reprices or reorders a line, and the Manifest does not carry them.
+       * @description What sort of page the work was, structurally, when this line was priced — the same label `PublicationWork` carries, recorded at pricing and kept for as long as the acquisition exists. A re-quote records it afresh. `discussion` is a forum thread or other member discussion; `data` is a page that mainly presents data, such as a price or rate table. The four label fields are present together or not at all: absent on a line refused before pricing (for example a malformed or duplicate line, or a work refused when the Selection was sent) and on a line priced before labels were recorded. Labels describe a work and never gate it: no label excludes, reprices or reorders a line, and the Manifest does not carry them.
        * @enum {string}
        */
-      page_kind?: 'article' | 'section_index' | 'homepage' | 'media' | 'utility' | 'unclassified'
+      page_kind?:
+        | 'article'
+        | 'discussion'
+        | 'data'
+        | 'section_index'
+        | 'homepage'
+        | 'media'
+        | 'utility'
+        | 'unclassified'
       /**
        * @description How `page_kind` was decided at pricing. `observed`: from the page itself, such as a URL that is the Publication's homepage. `rule`: a reviewed URL rule for the Publication. Null when `page_kind` is `unclassified`.
        * @enum {string|null}
@@ -11228,9 +11314,9 @@ export interface components {
       topics_basis?: 'rule' | 'inherited'
     }
     /**
-     * @description A Publication a Buyer can license from — the title a Bulk acquisition is organised around. Listed from our own registry, which is reconciled daily against the Broker's directory, rather than from a live call.
+     * @description A Publication a Buyer can license from — the title a Bulk acquisition is organised around. Listed from our own registry, which is reconciled daily against the directory of titles offered to us, rather than from a live call.
      *
-     *     Licensability is a rights answer, not a quality one. A publication that publishes no `FULL_USE` rate is still listed, with `bulk_licensable: false`: its works can be bought one at a time but are excluded from a corpus as `excluded_insufficient_rights`.
+     *     Licensability is a rights answer, not a quality one. A publication that publishes no `FULL_USE` rate is still listed, with `bulk_licensable: false`: its works can be bought one at a time but are excluded from a corpus as `excluded_insufficient_rights`. So is one whose work we checked at the last daily check was not offered under a `FULL_USE` rate: its works are usually excluded as `excluded_no_rate`.
      */
     Publication: {
       /** @description How the publication's own homepage describes itself, as read from its metadata when we last fetched it. This is the publisher's self-description, unverified: we do not check or endorse it. Null where the homepage has not been fetched, or could not be. Within the object, a field the page does not give is null. */
@@ -11255,7 +11341,7 @@ export interface components {
       } | null
       /** Format: uuid */
       id: string
-      /** @description The Broker's display name for the publication. */
+      /** @description The publication's display name, as its catalog gives it. */
       name: string
       /**
        * @description The Topics this publication covers, at most five. Empty where it has not been classified yet, which never removes it from the listing.
@@ -11265,9 +11351,9 @@ export interface components {
        *     ]
        */
       topics: components['schemas']['TopicSlug'][]
-      /** @description The domains the publication is listed under, spelled as the Broker spells them — including a `www.` prefix where it has one. */
+      /** @description The domains the publication is listed under, spelled as its catalog spells them — including a `www.` prefix where it has one. */
       domains: string[]
-      /** @description Whether works from this publication can come back in a Bulk acquisition's corpus — true when it publishes a `FULL_USE` rate. */
+      /** @description Whether works from this publication can come back in a Bulk acquisition's corpus, as of the last daily check — true when the work we checked from it was offered under a `FULL_USE` rate at that check. A quote can still exclude some of its works. */
       bulk_licensable: boolean
       /** @description The oldest date we have swept this publication back to, when that was true as of, and where we looked. Coverage is stated this way and never as a percentage. Null means "no horizon established yet" — it is not a horizon of zero, and is never sent as an object of nulls. */
       coverage_horizon: {
@@ -11279,12 +11365,12 @@ export interface components {
         horizon_at: string
         /**
          * Format: date-time
-         * @description When the sweep behind the horizon began. The Broker adds works behind a horizon after the fact, so the horizon holds only of the catalog as it stood at this time.
+         * @description When the sweep behind the horizon began. A Publication's catalog gains works behind a horizon after the fact, so the horizon holds only of the catalog as it stood at this time.
          * @example 2026-09-27T04:30:00Z
          */
         as_of: string
         /**
-         * @description Where the sweep looked — today always the Broker's catalog.
+         * @description Where the sweep looked — today always the Publication's catalog.
          * @example [
          *       "catalog"
          *     ]
@@ -11292,7 +11378,7 @@ export interface components {
         sources: string[]
       } | null
     }
-    /** @description Every Publication the Broker reports as ready to license, paginated. */
+    /** @description Every Publication reported to us as ready to license, paginated. */
     PublicationListResponse: {
       data: components['schemas']['Publication'][]
       pagination: components['schemas']['PaginationMeta']
@@ -11382,20 +11468,31 @@ export interface components {
       offset: number
       limit: number
     }
-    /** @description A work a Publication has available to license, as the Broker's catalog lists it. `url` is exactly what a Selection takes. Every work carries labels: a Page kind and up to three Topics, each with the basis it rests on. Labels describe a work and never gate it: a work of any Page kind is listed, quoted and sold exactly as it would be without one. */
+    /** @description A work a Publication has available to license, as the Publication's catalog lists it. `url` is exactly what a Selection takes. Every work carries labels: a Page kind and up to three Topics, each with the basis it rests on. Labels describe a work and never gate it: a work of any Page kind is listed, quoted and sold exactly as it would be without one. */
     PublicationWork: {
-      /** Format: uri */
+      /**
+       * Format: uri
+       * @description The work's address as a URI: characters outside ASCII are percent-encoded as UTF-8, as a browser copies them. A Selection may quote it encoded or literally; both spellings name the same work.
+       */
       url: string
       /**
        * Format: date-time
-       * @description When the Broker says the work was last modified. Null where it supplies none, which on some publications is every work.
+       * @description When the Publication's catalog says the work was last modified. Null where it supplies none, which on some publications is every work.
        */
       last_mod: string | null
       /**
-       * @description What sort of page the work is, structurally. `unclassified` means no source labels it yet; the work is not hidden or treated differently for it.
+       * @description What sort of page the work is, structurally. `unclassified` means no source labels it yet; the work is not hidden or treated differently for it. `discussion` is a forum thread or other member discussion; `data` is a page that mainly presents data, such as a price or rate table.
        * @enum {string}
        */
-      page_kind: 'article' | 'section_index' | 'homepage' | 'media' | 'utility' | 'unclassified'
+      page_kind:
+        | 'article'
+        | 'discussion'
+        | 'data'
+        | 'section_index'
+        | 'homepage'
+        | 'media'
+        | 'utility'
+        | 'unclassified'
       /**
        * @description How `page_kind` was decided. `observed`: from the page itself, such as a URL that is the Publication's homepage. `rule`: a reviewed URL rule for the Publication. Null when `page_kind` is `unclassified`.
        * @enum {string|null}
@@ -11409,14 +11506,14 @@ export interface components {
        */
       topics_basis: 'rule' | 'inherited'
     }
-    /** @description One page of a Publication's works, read live from the Broker's catalog. Unpriced: pricing happens when a Selection of these URLs is quoted. */
+    /** @description One page of a Publication's works, read live from the Publication's catalog. Unpriced: pricing happens when a Selection of these URLs is quoted. */
     PublicationWorkListResponse: {
       /** Format: uuid */
       publication_id: string
-      /** @description The Publication domain this page was read from, in the Broker's spelling. A publication with several domains is walked one domain after another. Null only when the publication has no live domain to read. */
+      /** @description The Publication domain this page was read from, as its catalog spells it. A publication with several domains is walked one domain after another. Null only when the publication has no live domain to read. */
       domain: string | null
       /**
-       * @description How `from`/`to` applied to this page's domain. `applied` means the Broker filtered and every work is in range. `unsupported` means the filtered query returned nothing while the same domain unfiltered does not: the domain's catalog carries no modification dates, so the range cannot be answered. That is not the same as having no works in the range. The unfiltered works are deliberately not returned in their place, because they are not known to fall inside the range.
+       * @description How `from`/`to` applied to this page's domain. `applied` means the catalog filtered and every work is in range. `unsupported` means the filtered query returned nothing while the same domain unfiltered does not: the domain's catalog carries no modification dates, so the range cannot be answered. That is not the same as having no works in the range. The unfiltered works are deliberately not returned in their place, because they are not known to fall inside the range.
        * @enum {string}
        */
       date_filter: 'not_requested' | 'applied' | 'unsupported'
@@ -11459,7 +11556,7 @@ export interface components {
       /** @description What we cannot sell, grouped by reason and counted. Grouped rather than enumerated because a 10,000-work Selection can exclude thousands of rows and the acknowledgement step asks the Buyer to register what kinds of thing are not coming; the per-work detail is `GET /v1/acquisitions/{id}/works`, which paginates. */
       exclusions: {
         /**
-         * @description Seven of these are the Buyer's to act on and one is ours. `excluded_rate_unavailable` is the only transient one — it says we could not reach the broker to ask, and is the only reason here worth asking us to retry. `excluded_not_deliverable` is a broker failure we observed; `excluded_insufficient_rights` is a rights decision we made; `excluded_above_price_ceiling` is a price we declined. Those three are the ones most easily collapsed and must not be.
+         * @description Seven of these are the Buyer's to act on and one is ours. `excluded_rate_unavailable` is the only transient one — it says LedeWire could not reach the source to ask, and is the only reason here worth asking us to retry. `excluded_not_deliverable` is a failure at the source that we observed; `excluded_insufficient_rights` is a rights decision we made; `excluded_above_price_ceiling` is a price we declined. Those three are the ones most easily collapsed and must not be.
          * @enum {string}
          */
         reason:
@@ -11493,12 +11590,12 @@ export interface components {
     AcquisitionQuote: {
       /** @enum {string} */
       state: 'pending' | 'ready' | 'failed'
-      /** @description Subtotal of works priced from a rate the broker answered with, in micros (millionths of a dollar). */
+      /** @description Subtotal of works priced from a rate we were quoted when we asked, in micros (millionths of a dollar). */
       firm_micros: number
-      /** @description Subtotal of works priced from a rate we already held, because the broker could not be asked. Estimated, never firm — the price may have moved, and observed broker prices move materially in both directions. What protects the Buyer is `maximum_chargeable_total_cents`. */
+      /** @description Subtotal of works priced from a rate we already held, because the source could not be asked. Estimated, never firm — the price may have moved, and the prices we observe move materially in both directions. A work whose price turns out higher than its estimate is not delivered and not charged, so the Buyer never pays more than `maximum_chargeable_total_cents`. */
       estimated_micros: number
       /**
-       * @description The most this acquisition can charge. Settlement clamps captures to it and absorbs any drift above it from margin, so it is a ceiling rather than an estimate — an acquisition that cannot deliver every work charges less.
+       * @description The most this acquisition can charge. Each work is bought at no more than its quoted price: a work whose price rose since the quote is not delivered and not charged. So this is a ceiling rather than an estimate — an acquisition that cannot deliver every work charges less.
        *
        *     Subtotals are published in micros and the ceiling in cents deliberately: rounding happens **once**, on the total. Two rounded cent subtotals would not reliably sum to the rounded total, and publishing them that way would invite a client to add them up and disagree with the figure we charge. Per-work prices never sum to this either.
        */
@@ -12176,7 +12273,7 @@ export interface operations {
           'application/json': components['schemas']['McpApiKey'][]
         }
       }
-      /** @description Missing or invalid buyer JWT. A buyer token whose user no longer exists gets `User not found`. */
+      /** @description Missing or invalid buyer or merchant JWT. A token whose user no longer exists gets `User not found`, and one held by a deactivated Machine user gets `Machine user is deactivated`. */
       401: {
         headers: {
           [name: string]: unknown
@@ -12185,7 +12282,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse']
         }
       }
-      /** @description The token is not a buyer token (`Invalid Role`). */
+      /** @description The token is neither a buyer nor a merchant token, such as a store API key token (`Invalid Role`). */
       403: {
         headers: {
           [name: string]: unknown
@@ -12227,7 +12324,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse']
         }
       }
-      /** @description Missing or invalid buyer JWT. */
+      /** @description Missing or invalid buyer or merchant JWT. */
       401: {
         headers: {
           [name: string]: unknown
@@ -12236,7 +12333,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse']
         }
       }
-      /** @description `Forbidden` when the user is not an owner or author of `store_id` (including a `store_id` that is not a store's id at all), or asks for a capability their store role does not permit. Plain members cannot hold a store-scoped key, with or without `can_manage_content` or `can_read_analytics`. Also refused to a Machine user, whose keys its Company's admins manage, and with `Invalid Role` to a token that is not a buyer token. */
+      /** @description `Forbidden` when the user is not an owner or author of `store_id` (including a `store_id` that is not a store's id at all), or asks for a capability their store role does not permit, or asks for `can_manage_content` or `can_read_analytics` with no `store_id`. Plain members cannot hold a store-scoped key, with or without `can_manage_content` or `can_read_analytics`. Also refused to a Machine user, whose keys its Company's admins manage, and with `Invalid Role` to a token that is neither a buyer nor a merchant token. A merchant token asking for `can_purchase` gets `A merchant token cannot create a key that can purchase`. */
       403: {
         headers: {
           [name: string]: unknown
@@ -12275,7 +12372,7 @@ export interface operations {
         }
         content?: never
       }
-      /** @description Missing or invalid buyer JWT. */
+      /** @description Missing or invalid buyer or merchant JWT. */
       401: {
         headers: {
           [name: string]: unknown
@@ -12284,7 +12381,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse']
         }
       }
-      /** @description The caller is a Machine user, whose keys its Company's admins manage, or the token is not a buyer token (`Invalid Role`). */
+      /** @description The caller is a Machine user, whose keys its Company's admins manage, or the token is neither a buyer nor a merchant token (`Invalid Role`). */
       403: {
         headers: {
           [name: string]: unknown

@@ -190,7 +190,7 @@ lw.purchases.list()                                   → Promise<PurchaseRespon
 lw.purchases.get(purchaseId: string)                  → Promise<PurchaseResponse>
 lw.purchases.licenseDocument(purchaseId: string)      → Promise<LicenseDocument>
 // LicenseDocument: { body: ArrayBuffer, contentType: string } — not JSON. Usually
-// application/pdf; text/markdown for an SEC filing. contentType is the server's header
+// application/pdf; text/markdown for an SEC filing, earnings-call transcript or Store work. contentType is the server's header
 // verbatim ('application/octet-stream' if absent). Throws AuthError 401, ForbiddenError
 // 403 (not a buyer credential), NotFoundError 404 (unknown, not completed, or not captured).
 // The type is chosen by the work's source: offer it as a download, never render it inline.
@@ -200,11 +200,13 @@ Licence and source fields on every `PurchaseResponse`:
 
 - `license: PurchaseLicense | null` — `{ type, permissions: string[], document_url: string | null }`,
   exactly as the work's source granted it (`ON_DEMAND_LICENSE`, `ON_DEMAND_FULL_USE_LICENSE`,
-  `public-domain` for an SEC filing, or another the source adds). `null` means "not recorded"
-  (every Store work, older brokered purchases), never "no rights granted".
+  `public-domain` for an SEC filing, `internal-use` for an earnings-call transcript, `single-use`
+  for a Store's work, or another the source adds). `null` means "not recorded" (older purchases), never "no rights granted".
 - `content.publication: PurchasePublication | null` — `{ id, name }` of a brokered work's Publication.
 - `content.filing: ContentSearchFiling | null` — an SEC filing's `{ filer_name, ticker, cik,
   form_type, filing_date, period_of_report, accession_number }`; `null` otherwise.
+- `content.earnings_call` — for an earnings-call transcript: `{ company, ticker, exchange,
+  fiscal_year, fiscal_quarter, conference_date }`; `null` otherwise.
 
 ```ts
 const purchase = await lw.purchases.get(purchaseId)

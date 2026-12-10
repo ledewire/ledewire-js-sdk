@@ -86,6 +86,7 @@ describe('user.mcpKeys.create', () => {
       can_manage_content: true,
       can_read_analytics: true,
       store_id: 'store-id-1',
+      store_name: 'Test Store',
     })
     let capturedBody: unknown
     server.use(
@@ -106,6 +107,7 @@ describe('user.mcpKeys.create', () => {
     const result = await makeClient().user.mcpKeys.create(body)
 
     expect(result.store_id).toBe('store-id-1')
+    expect(result.store_name).toBe('Test Store')
     expect(capturedBody).toEqual(body)
   })
 
