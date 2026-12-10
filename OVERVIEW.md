@@ -160,7 +160,8 @@ Request → [Is token expiring in < 60s?] → Yes → Proactively refresh first 
 **Key decisions:**
 
 - Proactive refresh threshold: 60 seconds before expiry (configurable)
-- If refresh fails, the error is thrown to the caller — they can re-authenticate
+- If the API rejects the refresh token, the session is cleared and an `AuthError` is thrown to the caller — they can re-authenticate
+- If a refresh fails temporarily (408, 429, 5xx or no response), the session is kept and the error is thrown to the caller — they can try again
 - The browser client will emit an `authExpired` event to let the UI prompt re-login
 - The node client will emit a `tokenRefreshed` event so applications can persist the new token
 
