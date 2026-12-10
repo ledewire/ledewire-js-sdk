@@ -1,5 +1,14 @@
 # @ledewire/node
 
+## 0.19.0
+
+### Minor Changes
+
+- 474251e: A token refresh that fails temporarily no longer ends the session. Stored tokens are now cleared, with an `AuthError`, only when the API rejects the refresh token. After a rate limit, a server error or a network failure they are kept, the next request tries again, and the error reaches the caller as itself (for example a `RateLimitError` with `retryAfter`) instead of as an `AuthError`.
+- cf66d73: `client.publications.list()` and `get()` send the client's token when it has one, as `listWorks()` does, so a signed-in Buyer may also see publications listed only to Buyers, such as SEC EDGAR. Without a session, or with one the API refuses, they are still sent anonymously.
+
+  Side effects: a client holding login credentials now logs in on these calls, and a login that fails fires `onAuthExpired`. A merchant or store session is refused here, so each call sends a second, anonymous request. A rejected refresh token ends the session, as on any other call.
+
 ## 0.18.1
 
 ### Patch Changes

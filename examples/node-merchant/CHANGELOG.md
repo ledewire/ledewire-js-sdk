@@ -1,5 +1,13 @@
 # example-node-merchant
 
+## 0.1.21
+
+### Patch Changes
+
+- Updated dependencies [474251e]
+- Updated dependencies [cf66d73]
+  - @ledewire/node@0.19.0
+
 ## 0.1.20
 
 ### Patch Changes
