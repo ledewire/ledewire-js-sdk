@@ -7,7 +7,7 @@ import {
   parseExpiresAt,
   createRefreshFn,
 } from './token-manager.js'
-import { AuthError } from './errors.js'
+import { AuthError, LedewireError, RateLimitError } from './errors.js'
 import type { StoredTokens } from './types.js'
 
 type RefreshFn = (refreshToken: string) => Promise<StoredTokens>
@@ -94,14 +94,114 @@ describe('TokenManager.handleUnauthorized', () => {
     expect(result).toBeNull()
     expect(onAuthExpired).toHaveBeenCalledOnce()
   })
+})
 
-  it('throws AuthError and calls onAuthExpired when refresh fails', async () => {
+describe('TokenManager when a refresh fails', () => {
+  const refused = (status: number) => new LedewireError('refused', status)
+  const networkError = new TypeError('fetch failed')
+  const expired = () => makeTokens({ expiresAt: Date.now() - 1000 })
+
+  it.each([
+    ['401', new AuthError('Invalid Refresh Token')],
+    ['400', refused(400)],
+    ['422', refused(422)],
+  ])('ends the session when the API rejects the refresh token (%s)', async (_label, error) => {
+    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(error)
+    const { manager, storage } = makeManager({ initialTokens: expired(), refreshFn })
+
+    await expect(manager.getAccessToken()).rejects.toThrow(
+      new AuthError('Token refresh failed. Please re-authenticate.'),
+    )
+    expect(storage.getTokens()).toBeNull()
+  })
+
+  const temporary: [string, Error][] = [
+    ['408', refused(408)],
+    ['429', new RateLimitError('Too many requests', undefined, undefined, undefined, 30)],
+    ['500', refused(500)],
+    ['503', refused(503)],
+    ['network error', networkError],
+  ]
+
+  it.each(temporary)('keeps the session after a temporary failure (%s)', async (_label, error) => {
     const onAuthExpired = vi.fn()
-    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(new Error('network error'))
-    const { manager } = makeManager({ initialTokens: makeTokens(), refreshFn, onAuthExpired })
+    const refreshFn = vi
+      .fn<RefreshFn>()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce(makeTokens({ accessToken: 'second-try' }))
+    const tokens = expired()
+    const { manager, storage } = makeManager({ initialTokens: tokens, refreshFn, onAuthExpired })
+
+    await expect(manager.getAccessToken()).rejects.toBe(error)
+    expect(storage.getTokens()).toEqual(tokens)
+    expect(onAuthExpired).not.toHaveBeenCalled()
+    expect(await manager.getAccessToken()).toBe('second-try')
+  })
+
+  it.each(temporary)('keeps the session when a 401 triggered it (%s)', async (_label, error) => {
+    const onAuthExpired = vi.fn()
+    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(error)
+    const tokens = makeTokens()
+    const { manager, storage } = makeManager({ initialTokens: tokens, refreshFn, onAuthExpired })
+
+    await expect(manager.handleUnauthorized()).rejects.toBe(error)
+    expect(storage.getTokens()).toEqual(tokens)
+    expect(onAuthExpired).not.toHaveBeenCalled()
+  })
+
+  it('ends the session when a 401 triggered it and the token is rejected', async () => {
+    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(new AuthError('Invalid Refresh Token'))
+    const { manager, storage } = makeManager({ initialTokens: makeTokens(), refreshFn })
 
     await expect(manager.handleUnauthorized()).rejects.toThrow(AuthError)
-    // onAuthExpired not called in this path — error is propagated
+    expect(storage.getTokens()).toBeNull()
+  })
+
+  it('uses a token that has not expired yet when refreshing it early fails temporarily', async () => {
+    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(refused(503))
+    const expiringSoon = makeTokens({ expiresAt: Date.now() + 30_000 })
+    const { manager } = makeManager({ initialTokens: expiringSoon, refreshFn })
+
+    expect(await manager.getAccessToken()).toBe('access-token')
+  })
+
+  it('does not use a token that has not expired yet when the refresh token is rejected', async () => {
+    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(new AuthError('Invalid Refresh Token'))
+    const expiringSoon = makeTokens({ expiresAt: Date.now() + 30_000 })
+    const { manager } = makeManager({ initialTokens: expiringSoon, refreshFn })
+
+    await expect(manager.getAccessToken()).rejects.toThrow(AuthError)
+  })
+
+  it('gives concurrent callers the same failure from one refresh', async () => {
+    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(networkError)
+    const { manager } = makeManager({ initialTokens: expired(), refreshFn })
+
+    const results = await Promise.allSettled([manager.getAccessToken(), manager.getAccessToken()])
+
+    expect(refreshFn).toHaveBeenCalledOnce()
+    const failure = { status: 'rejected', reason: networkError }
+    expect(results).toEqual([failure, failure])
+  })
+
+  it('ends the session when the new tokens cannot be saved', async () => {
+    const storage = new MemoryTokenStorage()
+    storage.setTokens(expired())
+    const manager = new TokenManager({
+      storage: {
+        getTokens: () => storage.getTokens(),
+        setTokens: () => {
+          throw new Error('read-only')
+        },
+        clearTokens: () => {
+          storage.clearTokens()
+        },
+      },
+      refreshFn: vi.fn<RefreshFn>().mockResolvedValue(makeTokens()),
+    })
+
+    await expect(manager.getAccessToken()).rejects.toThrow(AuthError)
+    expect(storage.getTokens()).toBeNull()
   })
 })
 
@@ -157,9 +257,13 @@ describe('TokenManager with a login', () => {
     expect(login).not.toHaveBeenCalled()
   })
 
-  it('logs in when a proactive refresh fails', async () => {
+  it.each([
+    ['the refresh token is rejected', new AuthError('Invalid Refresh Token')],
+    ['the refresh fails temporarily', new RateLimitError('Too many requests')],
+    ['the API is unreachable', new TypeError('fetch failed')],
+  ])('logs in when %s', async (_label, error) => {
     const login = vi.fn<() => Promise<string>>().mockResolvedValue('relogged')
-    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(new Error('refresh refused'))
+    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(error)
     const manager = makeLoginManager({
       login,
       refreshFn,
@@ -346,14 +450,36 @@ describe('createRefreshFn', () => {
     expect(result).not.toHaveProperty('storeId')
   })
 
-  it('throws when the refresh endpoint returns a non-2xx status', async () => {
+  it.each([
+    [401, AuthError],
+    [422, LedewireError],
+    [503, LedewireError],
+  ])('throws the API error when the refresh endpoint answers %i', async (status, errorClass) => {
     server.use(
       http.post(`${BASE}/v1/auth/token/refresh`, () =>
-        HttpResponse.json({ error: 'invalid_grant' }, { status: 401 }),
+        HttpResponse.json({ error: { code: status, message: 'Refused' } }, { status }),
       ),
     )
 
-    const refresh = createRefreshFn(BASE)
-    await expect(refresh('expired-refresh')).rejects.toThrow('Token refresh failed')
+    const error: unknown = await createRefreshFn(BASE)('old-refresh').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(errorClass)
+    expect(error).toMatchObject({ statusCode: status, message: 'Refused' })
+  })
+
+  it('throws a RateLimitError with the wait when the refresh endpoint answers 429', async () => {
+    server.use(
+      http.post(`${BASE}/v1/auth/token/refresh`, () =>
+        HttpResponse.json(
+          { error: { code: 429, message: 'Too many requests' } },
+          { status: 429, headers: { 'Retry-After': '30' } },
+        ),
+      ),
+    )
+
+    const error: unknown = await createRefreshFn(BASE)('old-refresh').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(RateLimitError)
+    expect(error).toMatchObject({ retryAfter: 30 })
   })
 })

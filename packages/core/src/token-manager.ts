@@ -1,5 +1,6 @@
 import type { AuthTokenRefreshResponse, StoredTokens, TokenStorage } from './types.js'
-import { AuthError } from './errors.js'
+import { AuthError, LedewireError } from './errors.js'
+import { apiErrorFrom } from './http-client.js'
 
 /** How many milliseconds before expiry to proactively refresh the token. */
 const REFRESH_THRESHOLD_MS = 60_000 // 60 seconds
@@ -13,6 +14,10 @@ export interface TokenManagerOptions {
    * Exchanges a refresh token for a new token pair.
    * Implemented by each package's client factory using the
    * `/v1/auth/token/refresh` endpoint.
+   *
+   * Reject with a {@link LedewireError} carrying the API's status when it
+   * refuses. A 4xx other than 408 and 429 means the refresh token itself was
+   * rejected and ends the session. Any other rejection is temporary.
    */
   refreshFn: (refreshToken: string) => Promise<StoredTokens>
   /**
@@ -33,8 +38,8 @@ export interface TokenManagerOptions {
    */
   onTokenRefreshed?: (tokens: StoredTokens) => void | Promise<void>
   /**
-   * Called when a refresh attempt fails and the user must re-authenticate.
-   * Typically used to redirect to login or emit a UI event.
+   * Called when the session has ended and the user must re-authenticate, never
+   * for a refresh that failed temporarily. Typically used to redirect to login or emit a UI event.
    *
    * @example
    * ```ts
@@ -63,7 +68,12 @@ export interface TokenManagerOptions {
  * - Proactively refreshes the access token when it expires within 60 seconds
  * - Handles reactive refresh on 401 responses from the HTTP client
  * - Deduplicates concurrent refresh calls (only one in-flight refresh at a time)
- * - Fires `onAuthExpired` when refresh fails so the UI can prompt re-login
+ * - Ends the session when the API rejects the refresh token: clears the stored
+ *   tokens and throws `AuthError`
+ * - Keeps the session when a refresh fails temporarily (a 408, a 429, a 5xx or no
+ *   response): the stored tokens stay, the failure reaches the caller as itself,
+ *   and the next request tries again. A token that has not expired yet is used
+ *   meanwhile
  * - With a `login` configured: logs in when nothing is stored and when a refresh
  *   fails, sharing one in-flight login; `onAuthExpired` then fires only when that
  *   login fails, once per failed attempt however many callers shared it
@@ -76,7 +86,7 @@ export class TokenManager {
   private readonly onTokenRefreshed: TokenManagerOptions['onTokenRefreshed']
   private readonly onAuthExpired: TokenManagerOptions['onAuthExpired']
   private readonly login: TokenManagerOptions['login']
-  private refreshPromise: Promise<StoredTokens | null> | null = null
+  private refreshPromise: Promise<StoredTokens> | null = null
   private loginPromise: Promise<string> | null = null
 
   constructor(options: TokenManagerOptions) {
@@ -100,8 +110,13 @@ export class TokenManager {
     const expiresInMs = stored.expiresAt - Date.now()
     if (expiresInMs < REFRESH_THRESHOLD_MS) {
       if (login) return this.refreshOrLogIn(stored.refreshToken, login)
-      const refreshed = await this.performRefresh(stored.refreshToken)
-      return refreshed?.accessToken ?? null
+      try {
+        const refreshed = await this.performRefresh(stored.refreshToken)
+        return refreshed.accessToken
+      } catch (err) {
+        // The session is over, or there is no working token left to fall back on.
+        if (err instanceof AuthError || stored.expiresAt <= Date.now()) throw err
+      }
     }
 
     return stored.accessToken
@@ -121,8 +136,7 @@ export class TokenManager {
       return null
     }
     const refreshed = await this.performRefresh(stored.refreshToken)
-    if (!refreshed) await this.onAuthExpired?.()
-    return refreshed?.accessToken ?? null
+    return refreshed.accessToken
   }
 
   /** Store new tokens after a successful login or signup. */
@@ -173,25 +187,43 @@ export class TokenManager {
     return this.loginPromise
   }
 
-  private performRefresh(refreshToken: string): Promise<StoredTokens | null> {
-    if (this.refreshPromise) return this.refreshPromise
-
-    this.refreshPromise = this.refreshFn(refreshToken)
-      .then(async (tokens) => {
-        await this.storage.setTokens(tokens)
-        await this.onTokenRefreshed?.(tokens)
-        return tokens
-      })
-      .catch((_err: unknown) => {
-        void this.storage.clearTokens()
-        throw new AuthError('Token refresh failed. Please re-authenticate.')
-      })
-      .finally(() => {
-        this.refreshPromise = null
-      })
-
+  private performRefresh(refreshToken: string): Promise<StoredTokens> {
+    this.refreshPromise ??= this.refresh(refreshToken).finally(() => {
+      this.refreshPromise = null
+    })
     return this.refreshPromise
   }
+
+  /** Refreshes and saves the tokens. Rejects with `AuthError` only when the session has ended. */
+  private async refresh(refreshToken: string): Promise<StoredTokens> {
+    let tokens: StoredTokens
+    try {
+      tokens = await this.refreshFn(refreshToken)
+    } catch (err) {
+      if (!isRejectedToken(err)) throw err
+      return this.endSession()
+    }
+
+    try {
+      await this.storage.setTokens(tokens)
+      await this.onTokenRefreshed?.(tokens)
+    } catch {
+      return this.endSession()
+    }
+    return tokens
+  }
+
+  private endSession(): never {
+    void this.storage.clearTokens()
+    throw new AuthError('Token refresh failed. Please re-authenticate.')
+  }
+}
+
+/** Whether a refresh failed because the API refused the token, rather than temporarily. */
+function isRejectedToken(err: unknown): boolean {
+  if (!(err instanceof LedewireError)) return false
+  const { statusCode } = err
+  return statusCode >= 400 && statusCode < 500 && statusCode !== 408 && statusCode !== 429
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +283,7 @@ export function createRefreshFn(baseUrl: string): TokenManagerOptions['refreshFn
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: refreshToken }),
     })
-    if (!res.ok) throw new Error('Token refresh failed')
+    if (!res.ok) throw await apiErrorFrom(res)
     const data = (await res.json()) as AuthTokenRefreshResponse
     return {
       accessToken: data.access_token,

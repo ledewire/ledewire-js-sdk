@@ -273,7 +273,7 @@ export class HttpClient {
 
     // Only an authenticated request's 401 means the session expired. With auth
     // off or optional (public endpoints, credential exchanges) it falls through
-    // to throwApiError, which keeps the server's message.
+    // to apiErrorFrom, which keeps the server's message.
     if (response.status === 401 && auth === true && !isRetry) {
       const newToken = await this.onUnauthorized()
       if (newToken) {
@@ -283,7 +283,7 @@ export class HttpClient {
     }
 
     if (!response.ok) {
-      await this.throwApiError(response)
+      throw await apiErrorFrom(response)
     }
 
     return response
@@ -299,39 +299,44 @@ export class HttpClient {
       throw err
     }
   }
+}
 
-  private async throwApiError(response: Response): Promise<never> {
-    let body: unknown
-    try {
-      body = await response.json()
-    } catch {
-      // Non-JSON body - fall through to use statusText
-    }
+/**
+ * Builds the SDK error for a non-2xx API response, reading its body.
+ *
+ * @internal
+ */
+export async function apiErrorFrom(response: Response): Promise<LedewireError> {
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    // Non-JSON body - fall through to use statusText
+  }
 
-    const spendCapError = spendCapErrorFromBody(body)
-    if (spendCapError) {
-      throw spendCapError
-    }
+  const spendCapError = spendCapErrorFromBody(body)
+  if (spendCapError) {
+    return spendCapError
+  }
 
-    const { message, code, type, details } = extractErrorInfo(body, response.statusText)
-    const retryAfter = parseRetryAfter(response.headers.get('Retry-After'))
+  const { message, code, type, details } = extractErrorInfo(body, response.statusText)
+  const retryAfter = parseRetryAfter(response.headers.get('Retry-After'))
 
-    // Matched on the API's error.type alone, never the status or the message.
-    if (type === 'invalid_cursor') {
-      throw new InvalidCursorError(message, code, details)
-    }
+  // Matched on the API's error.type alone, never the status or the message.
+  if (type === 'invalid_cursor') {
+    return new InvalidCursorError(message, code, details)
+  }
 
-    switch (response.status) {
-      case 401:
-        throw new AuthError(message, code, type, details, retryAfter)
-      case 403:
-        throw new ForbiddenError(message, code, type, details, retryAfter)
-      case 404:
-        throw new NotFoundError(message, code, type, details, retryAfter)
-      case 429:
-        throw new RateLimitError(message, code, type, details, retryAfter)
-      default:
-        throw new LedewireError(message, response.status, code, type, details, retryAfter)
-    }
+  switch (response.status) {
+    case 401:
+      return new AuthError(message, code, type, details, retryAfter)
+    case 403:
+      return new ForbiddenError(message, code, type, details, retryAfter)
+    case 404:
+      return new NotFoundError(message, code, type, details, retryAfter)
+    case 429:
+      return new RateLimitError(message, code, type, details, retryAfter)
+    default:
+      return new LedewireError(message, response.status, code, type, details, retryAfter)
   }
 }
