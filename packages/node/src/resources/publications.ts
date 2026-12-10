@@ -13,18 +13,20 @@ import type {
  * is licensable before authenticating, and a stale or expired session never
  * blocks a request.
  *
- * Every method sends the Buyer's token when there is one. Signed in, a Buyer also
- * sees the Publications listed only to Buyers, such as SEC EDGAR, and has a
- * rate-limit allowance of their own on `listWorks`. If the API refuses the token
+ * Every method sends the client's token when there is one. A signed-in Buyer may
+ * also see Publications listed only to Buyers, such as SEC EDGAR, and has a
+ * rate-limit allowance of their own on `listWorks`. A merchant's or store's token
+ * is refused here, so those clients see the anonymous results. If the API refuses the token
  * or a new one can't be had, the request is sent anonymously, so a result may be
  * the anonymous one even when a session is stored. A client holding login
  * credentials (`apiKey`, or a Buyer key through `createAgentClient`) logs in to
  * get a token.
  *
- * Not every Publication's works can be listed: `listWorks` throws a
- * `LedewireError` with `statusCode === 422` for one that can't, such as SEC
- * EDGAR. Search those with `content.search()` and its `form_type`, `ticker` or
- * `cik` filters.
+ * Not every Publication's works can be listed: for one that can't, such as SEC
+ * EDGAR, `listWorks` throws a `LedewireError` with `statusCode === 422`. Search
+ * those with `content.search()`, and SEC filings with its `form_type`, `ticker`
+ * or `cik` filters. A caller the Publication isn't shown to gets a
+ * `NotFoundError` instead.
  *
  * @example
  * ```ts
@@ -129,8 +131,10 @@ export class PublicationsNamespace {
    *   `cursor` for the next page, `limit` (defaults to the maximum, 1000), and
    *   `page_kind` to keep only works of one Page kind.
    * @returns A page of the publication's works.
-   * @throws {LedewireError} (`statusCode === 422`) when the publication's works
-   *   can't be listed, such as SEC EDGAR's. Use `content.search()` for those.
+   * @throws {LedewireError} (`statusCode === 422`) when the publication is one
+   *   the caller can see but its works can't be listed, such as SEC EDGAR for a
+   *   signed-in Buyer. Use `content.search()` for those.
+   * @throws {NotFoundError} when {@link PublicationsNamespace.get} would too.
    * @throws {RateLimitError} (`statusCode === 429`) when the endpoint's rate
    *   limit is exhausted. The SDK does not retry automatically. Wait
    *   `err.retryAfter` seconds before calling again, when it is set.
