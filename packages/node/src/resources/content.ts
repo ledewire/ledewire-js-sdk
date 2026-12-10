@@ -59,14 +59,19 @@ export class ContentNamespace {
    *
    * The search is paged by one opaque cursor. Send each page's `next_cursor` back as
    * `cursor`, with the same `query`, `tags`, `max_price_cents`, `metadata`,
-   * `publication`, `form_type`, `ticker`, `cik` and `limit`, until it comes back `null`.
+   * `publication`, `form_type`, `ticker`, `cik`, `fiscal_year`, `fiscal_quarter` and
+   * `limit`, until it comes back `null`.
    * A cursor lasts 24 hours. Without a `query`, only Store works are searched, filtered
    * by the other fields — unless `form_type`, `ticker` or `cik` is given, which lists
-   * the SEC EDGAR filings they name. Filings are shown to every signed-in Buyer, up
+   * the works they name, newest first: SEC EDGAR filings, and for `ticker` alone the
+   * company's earnings-call transcripts too, which `fiscal_year` and `fiscal_quarter`
+   * narrow to a period. Transcripts are shown only to Buyers whose Company has access to
+   * them. Filings are shown to every signed-in Buyer, up
    * to that Buyer's limit on SEC requests; over it, the search returns what it could
    * with `partial_results: true`. Each result's `filing`
    * describes an SEC filing (filer, ticker, CIK, form, dates, accession number) and is
-   * `null` for every other work; `publication` names a brokered work's Publication.
+   * `null` for every other work; `earnings_call` does the same for a transcript (company,
+   * ticker, exchange, fiscal year and quarter, date); `publication` names a brokered work's Publication.
    *
    * A page can be shorter than `limit`, or empty, while `next_cursor` is not `null`.
    * Keep paging. When `partial_results` is `true`, part of the search could not run and
@@ -93,8 +98,8 @@ export class ContentNamespace {
    *   cursor = page.next_cursor
    * } while (cursor)
    *
-   * // SEC EDGAR filings: `form_type`, `ticker` and `cik` return only filings, and
-   * // `query` may be left out to list them newest first. `10-K` includes `10-K/A`.
+   * // SEC EDGAR filings: `form_type` and `cik` return only filings, and `query` may
+   * // be left out to list them newest first. `10-K` includes `10-K/A`.
    * // Filings are shown to every signed-in Buyer.
    * const filings = await client.content.search({ ticker: 'AAPL', form_type: '10-K' })
    * for (const result of filings.data) {

@@ -13,6 +13,7 @@ import type {
   CompanyMachineUserPaymentKeyList,
   CompanyMemberUpdateRequest,
   ContentWithAccessResponse,
+  MerchantInviteResponse,
   PaymentKey,
   PaymentKeyCreateRequest,
   PublicationWork,
@@ -56,6 +57,8 @@ import type {
   PublicationWorksParams,
   StoreConfig,
   X402DiscoveryParams,
+  McpApiKeyCreateResponse,
+  McpApiKey,
 } from './index.js'
 
 describe('return types match the spec operation responses', () => {
@@ -301,11 +304,30 @@ describe('API 4c5f4a56 sync', () => {
     expectTypeOf<PurchaseResponse['payment_key_id']>().toEqualTypeOf<string | null>()
   })
 
+  it('an MCP key names its store', () => {
+    expectTypeOf<McpApiKey['store_name']>().toEqualTypeOf<string | null | undefined>()
+    expectTypeOf<McpApiKeyCreateResponse['store_name']>().toEqualTypeOf<string | null | undefined>()
+  })
+
+  it('neither the store invite nor the MCP receipt returns a token', () => {
+    expectTypeOf<MerchantInviteResponse>().not.toHaveProperty('invitation_token')
+    type Receipt = NonNullable<SpecSchema<'McpFullContent'>['_meta']['x402/payment-response']>
+    expectTypeOf<Receipt>().toHaveProperty('transaction')
+    expectTypeOf<Receipt>().not.toHaveProperty('accessToken')
+  })
+
   it('a publication work carries its labels', () => {
     type Work = SpecSchema<'PublicationWork'>
     expectTypeOf<PublicationWork>().toEqualTypeOf<Work>()
     expectTypeOf<PublicationWork['page_kind']>().toEqualTypeOf<
-      'article' | 'section_index' | 'homepage' | 'media' | 'utility' | 'unclassified'
+      | 'article'
+      | 'discussion'
+      | 'data'
+      | 'section_index'
+      | 'homepage'
+      | 'media'
+      | 'utility'
+      | 'unclassified'
     >()
     expectTypeOf<PublicationWork['page_kind_basis']>().toEqualTypeOf<'observed' | 'rule' | null>()
     expectTypeOf<PublicationWork['topics_basis']>().toEqualTypeOf<'rule' | 'inherited'>()

@@ -112,8 +112,8 @@ export class PublicationsNamespace {
    * when the client has one; without one, or if the API refuses it, the request
    * is sent anonymously.
    *
-   * Every work carries labels: a `page_kind` (`article`, `section_index`,
-   * `homepage`, `media`, `utility` or `unclassified`) and up to three `topics`,
+   * Every work carries labels: a `page_kind` (`article`, `discussion`, `data`,
+   * `section_index`, `homepage`, `media`, `utility` or `unclassified`) and up to three `topics`,
    * each with the basis it rests on. Labels describe a work and never gate it.
    * Pass `page_kind` to keep only works of that kind. Each page is read from the
    * catalog first and then filtered, so a filtered page may be short or empty

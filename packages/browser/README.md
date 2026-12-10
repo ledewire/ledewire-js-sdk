@@ -120,8 +120,8 @@ switch (checkout_state.next_required_action) {
 
 ## Example: Purchase Licences
 
-Every purchase carries `license` (a `PurchaseLicense`, or `null` when none was recorded —
-every Store work, and older brokered purchases; `null` never means "no rights"), plus
+Every purchase carries `license` (a `PurchaseLicense`, or `null` when none was recorded,
+as on older purchases; `null` never means "no rights"), plus
 `content.publication` (the brokered work's Publication, or `null`) and `content.filing`
 (the SEC filing, or `null`). When `license.document_url` is set,
 `lw.purchases.licenseDocument()` downloads it as `{ body: ArrayBuffer, contentType }` —

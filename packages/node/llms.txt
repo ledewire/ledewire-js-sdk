@@ -154,7 +154,7 @@ client.merchant.auth.acceptInvitation({ invitation_token })  → Promise<Merchan
 ```
 
 **Store invitations.** `merchant.users.invite()` emails an `invitation_token` to
-someone without an account. Show it with the public `client.auth.getInviteInfo(token)`,
+someone without an account (only emailed: the response does not carry it). Show it with the public `client.auth.getInviteInfo(token)`,
 then join via `auth.signup` / `auth.loginWithGoogle` with `invitation_token`, or, for a
 signed-in merchant, `merchant.auth.acceptInvitation({ invitation_token })`. Every refusal
 from `acceptInvitation` has `err.type === 'invitation_not_accepted'` and
@@ -344,13 +344,16 @@ Licence and source fields on every `PurchaseResponse`:
 
 - `license: PurchaseLicense | null` — `{ type, permissions: string[], document_url: string | null }`,
   exactly as the work's source granted it. `type` is e.g. `ON_DEMAND_LICENSE`,
-  `ON_DEMAND_FULL_USE_LICENSE` or `public-domain` (SEC filing; `permissions` empty).
-  `null` means "not recorded" (every Store work, older brokered purchases), never
+  `ON_DEMAND_FULL_USE_LICENSE`, or, with `permissions` empty, `public-domain` (SEC filing),
+  `internal-use` (earnings-call transcript) or `single-use` (a Store's work).
+  `null` means "not recorded" (older purchases), never
   "no rights granted". When `document_url` is set, `licenseDocument(purchase.id)` downloads it.
 - `content.publication: PurchasePublication | null` — `{ id, name }` of the Publication a
   brokered work was published under; `null` for a Store's work.
 - `content.filing: ContentSearchFiling | null` — for an SEC filing: `{ filer_name, ticker,
   cik, form_type, filing_date, period_of_report, accession_number }`; `null` otherwise.
+- `content.earnings_call` — for an earnings-call transcript: `{ company, ticker, exchange,
+  fiscal_year, fiscal_quarter, conference_date }`; `null` otherwise.
 
 ```ts
 import { writeFile } from 'node:fs/promises'
@@ -405,11 +408,15 @@ client.content.getWithAccess(contentId) → Promise<ContentWithAccessResponse>
 
 client.content.search(body: ContentSearchRequest)                       → Promise<ContentSearchResponse>
 // Buyer search across every Store and brokered Publication (Buyer or Machine user credentials).
-// body: { query?, tags?, max_price_cents?, metadata?, publication?, form_type?, ticker?, cik?, cursor?, limit? }
+// body: { query?, tags?, max_price_cents?, metadata?, publication?, form_type?, ticker?, cik?, fiscal_year?, fiscal_quarter?, cursor?, limit? }
 // (limit defaults to 20). publication: a Publication id or exact name (any case).
-// form_type ('10-K' | '10-Q' | '8-K' | '20-F' | 'S-1' | 'DEF 14A', amendments included), ticker
-// and cik return only SEC EDGAR filings, and query may then be omitted (newest first).
-// Each result's filing is a ContentSearchFiling for an SEC filing, null otherwise.
+// form_type ('10-K' | '10-Q' | '8-K' | '20-F' | 'S-1' | 'DEF 14A', amendments included)
+// and cik return only SEC EDGAR filings; ticker returns one company's filings and earnings-call
+// transcripts. With any of the three, query may be omitted (newest first). fiscal_year and
+// fiscal_quarter return only transcripts, and need ticker or a query naming the company.
+// Each result's filing is a ContentSearchFiling for an SEC filing, null otherwise; earnings_call
+// is { company, ticker, exchange, fiscal_year, fiscal_quarter, conference_date } for a transcript
+// (shown only to Buyers whose Company has access), null otherwise.
 // Page with next_cursor until it is null. partial_results: true means part of the search was missed.
 // unavailable_providers is deprecated and always empty.
 // Searches with a query are rate-limited to 15/minute per buyer: a 429 throws RateLimitError (statusCode 429).
@@ -537,6 +544,7 @@ interface McpApiKey {
   can_manage_content: boolean
   can_read_analytics: boolean
   store_id: string | null
+  store_name?: string | null      // the name of the store store_id names
   created_at: string
 }
 
@@ -702,7 +710,7 @@ client.publications.get(id)                                             → Prom
 client.publications.listWorks(id, params?: PublicationWorksParams)      → Promise<PublicationWorkListResponse>
 // PublicationWorksParams: { from?: string, to?: string, cursor?: string, limit?: number, page_kind?: PageKind }
 // from/to are inclusive YYYY-MM-DD bounds; limit defaults to the max, 1000.
-// PageKind: 'article' | 'section_index' | 'homepage' | 'media' | 'utility' | 'unclassified'
+// PageKind: 'article' | 'discussion' | 'data' | 'section_index' | 'homepage' | 'media' | 'utility' | 'unclassified'
 // Each work: { url, last_mod, page_kind, page_kind_basis: 'observed' | 'rule' | null,
 //   topics: TopicSlug[] (≤3), topics_basis: 'rule' | 'inherited' }
 ```

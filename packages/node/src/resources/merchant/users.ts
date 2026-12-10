@@ -47,8 +47,9 @@ export class MerchantUsersNamespace {
   /**
    * Invite a user to the store.
    * If the user already has an account they are added immediately (`MerchantUser`);
-   * otherwise an invitation email is sent (`MerchantInviteResponse`), whose
-   * `invitation_token` the invitee redeems through `auth.signup()`,
+   * otherwise they are emailed an invitation (`MerchantInviteResponse`). Its
+   * `invitation_token` is only in that email, never in this response. The invitee
+   * redeems it through `auth.signup()`,
    * `auth.loginWithGoogle()` or `merchant.auth.acceptInvitation()`.
    *
    * **Requires a full key:** `owner` role (merchant JWT) or a store API key

@@ -257,7 +257,7 @@ const summary = await client.merchant.sales.summary(store_id)</code></pre>
       <h3 id="store-invitations">Store invitations</h3>
       <p>
         <code>merchant.users.invite()</code> emails an <code>invitation_token</code> to someone
-        without an account. A signup page can show the invitation first with the public
+        without an account; the token is only in that email and is not returned to you. A signup page can show the invitation first with the public
         <code>client.auth.getInviteInfo(token)</code>, which sends no credentials. The invitee then
         joins through <code>client.auth.signup()</code> or
         <code>client.auth.loginWithGoogle()</code> with <code>invitation_token</code>, or, already a
@@ -489,10 +489,12 @@ if (purchase.content_body) {
         Every purchase carries <code>license</code>: a
         <code>PurchaseLicense</code> (<code>type</code>, <code>permissions</code>,
         <code>document_url</code>) exactly as the work's source granted it, or
-        <code>null</code> when none was recorded (every Store work, and older brokered purchases).
+        <code>null</code> when none was recorded (older purchases).
         <code>null</code> means “not recorded”, never “no rights granted”.
         <code>license.type</code> is the source's own value, such as <code>ON_DEMAND_LICENSE</code>,
-        <code>ON_DEMAND_FULL_USE_LICENSE</code> or <code>public-domain</code> for an SEC filing.
+        <code>ON_DEMAND_FULL_USE_LICENSE</code>, <code>public-domain</code> for an SEC filing,
+        <code>internal-use</code> for an earnings-call transcript or <code>single-use</code> for a
+        Store's work.
         <code>content.publication</code> names a brokered work's Publication, and
         <code>content.filing</code> describes an SEC filing; both are <code>null</code> otherwise.
       </p>
@@ -523,11 +525,13 @@ if (purchase.license?.document_url) {
         <code>client.content.search()</code> takes a <code>ContentSearchRequest</code> and searches
         every Store and brokered Publication. Page with <code>next_cursor</code>, sending the same
         filters, until it is <code>null</code>. <code>publication</code> keeps one Publication's
-        works (its id, or its exact name). <code>form_type</code>, <code>ticker</code> and
-        <code>cik</code> return only SEC EDGAR filings, and <code>query</code> may then be left out
-        to list them newest first. Each result's <code>filing</code> gives the filer, ticker, CIK,
+        works (its id, or its exact name). <code>form_type</code> and
+        <code>cik</code> return only SEC EDGAR filings, and <code>ticker</code> one company's filings
+        and earnings-call transcripts; <code>query</code> may then be left out to list them newest
+        first. Each result's <code>filing</code> gives the filer, ticker, CIK,
         form, filing date, period of report and accession number, and is <code>null</code> for every
-        other work. Filings are shown to every signed-in Buyer, up to that Buyer's limit on SEC
+        other work; <code>earnings_call</code> describes a transcript, shown only to Buyers whose
+        Company has access. Filings are shown to every signed-in Buyer, up to that Buyer's limit on SEC
         requests; over it, the search returns what it could with <code>partial_results: true</code>.
       </p>
       <pre><code>// Apple's annual reports, amendments (10-K/A) included.
