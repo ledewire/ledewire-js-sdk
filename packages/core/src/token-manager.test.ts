@@ -101,11 +101,13 @@ describe('TokenManager when a refresh fails', () => {
   const networkError = new TypeError('fetch failed')
   const expired = () => makeTokens({ expiresAt: Date.now() - 1000 })
 
-  it.each([
+  const rejected: [string, Error][] = [
     ['401', new AuthError('Invalid Refresh Token')],
     ['400', refused(400)],
     ['422', refused(422)],
-  ])('ends the session when the API rejects the refresh token (%s)', async (_label, error) => {
+  ]
+
+  it.each(rejected)('ends the session when the API rejects the refresh token (%s)', async (_label, error) => {
     const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(error)
     const { manager, storage } = makeManager({ initialTokens: expired(), refreshFn })
 
