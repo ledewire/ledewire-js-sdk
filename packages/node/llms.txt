@@ -687,11 +687,9 @@ client.topics.list()  → Promise<TopicDirectoryResponse>
 ### client.publications
 
 Read-only bulk-licensing catalog. Every endpoint is public: no buyer JWT
-required. `list`/`get` are always sent without credentials. (The API also takes
-an optional Buyer token on those two, and then also shows the Publications
-listed only to signed-in Buyers, such as SEC EDGAR. The SDK never sends one
-there, so they return the anonymous list; find SEC filings with
-`content.search({ form_type, ticker, cik })`.)
+required. All three send the Buyer's token when there is one, and are sent
+anonymously if the API refuses it. (An `apiKey` or agent client logs in to get one.)
+A signed-in Buyer also sees the Publications listed only to Buyers, such as SEC EDGAR.
 
 ```ts
 client.publications.list(params?: PublicationListParams)                → Promise<PublicationListResponse>
@@ -714,8 +712,10 @@ A `null` `next_cursor` means the walk is over. With `page_kind`, each page is
 filtered after it is read, so a filtered page may be empty while `next_cursor`
 is non-null. Labels describe works and never gate them. `listWorks()` is
 rate-limited: a `429` arrives as a `RateLimitError` (the SDK does not retry;
-wait `retryAfter` seconds). It is public, but sends the Buyer's token when there
-is one: a signed-in Buyer has an allowance of their own, anonymous callers share one.
+wait `retryAfter` seconds). A signed-in Buyer has an allowance of their own,
+anonymous callers share one. It throws a `LedewireError` with `statusCode` 422 for a
+publication whose works can't be listed, such as SEC EDGAR: find SEC filings with
+`content.search({ form_type, ticker, cik })`.
 
 Each `Publication` carries `coverage_horizon: { horizon_at, as_of, sources } | null`
 — the oldest date swept back to, when that sweep began, and where it looked.

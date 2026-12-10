@@ -556,10 +556,10 @@ try {
   page = await client.content.search({ ticker: 'AAPL', form_type: '10-K' }) // restart
 }</code></pre>
       <p>
-        <code>client.publications.list()</code> and <code>get()</code> are sent without credentials,
-        so they return the public catalog. The API shows SEC EDGAR there only to a signed-in Buyer;
-        search filings with the filters above instead. <code>listWorks()</code> sends the Buyer's
-        token when there is one, which gives them a rate-limit allowance of their own.
+        <code>client.publications</code> methods send the Buyer's token when there is one. A
+        signed-in Buyer also sees the publications listed only to Buyers, such as SEC EDGAR, and has
+        a rate-limit allowance of their own on <code>listWorks()</code>. SEC EDGAR's filings can't
+        be listed that way (it throws a 422): search them with the filters above.
       </p>
 
       <h3>Bulk licensing (agents)</h3>

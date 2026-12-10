@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterEach, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeAll, afterEach, afterAll } from 'vitest'
 import { AuthError, HttpClient, LedewireError, NotFoundError } from '@ledewire/core'
 import { createTestServer, http, HttpResponse } from '@ledewire/core/test-utils'
 import { publicationFixture, publicationWorkListFixture } from '@ledewire/core/test-utils'
@@ -260,69 +260,70 @@ function deadSessionHttp() {
   })
 }
 
-describe('PublicationsNamespace — public endpoints skip auth', () => {
-  it('list sends no Authorization header and never touches a dead session', async () => {
-    let authHeader: string | null = 'unset'
-    server.use(
-      http.get(`${BASE}/v1/publications`, ({ request }) => {
-        authHeader = request.headers.get('Authorization')
-        return HttpResponse.json({
-          data: [],
-          pagination: { total: 0, per_page: 25, current_page: 1, total_pages: 0 },
-        })
-      }),
-    )
-    const ns = new PublicationsNamespace(deadSessionHttp())
-
-    await expect(ns.list()).resolves.toBeDefined()
-    expect(authHeader).toBeNull()
-  })
-
-  it('get sends no Authorization header and never touches a dead session', async () => {
-    let authHeader: string | null = 'unset'
-    server.use(
-      http.get(`${BASE}/v1/publications/pub-1`, ({ request }) => {
-        authHeader = request.headers.get('Authorization')
-        return HttpResponse.json(publicationFixture())
-      }),
-    )
-    const ns = new PublicationsNamespace(deadSessionHttp())
-
-    await expect(ns.get('pub-1')).resolves.toBeDefined()
-    expect(authHeader).toBeNull()
-  })
-})
-
-describe('publications.listWorks — signed in when it can be', () => {
-  function recordAuth() {
+describe.each<[string, string, () => object, (ns: PublicationsNamespace) => Promise<unknown>]>([
+  [
+    'list',
+    '/v1/publications',
+    () => ({ data: [], pagination: { total: 0, per_page: 25, current_page: 1, total_pages: 0 } }),
+    (ns) => ns.list(),
+  ],
+  ['get', '/v1/publications/pub-1', publicationFixture, (ns) => ns.get('pub-1')],
+  [
+    'listWorks',
+    '/v1/publications/pub-1/works',
+    publicationWorkListFixture,
+    (ns) => ns.listWorks('pub-1'),
+  ],
+])('publications.%s — signed in when it can be', (_name, path, body, send) => {
+  /** Answers with `statuses` in turn, then 200, recording each Authorization header. */
+  function recordAuth(...statuses: number[]) {
     const seen: (string | null)[] = []
     server.use(
-      http.get(`${BASE}/v1/publications/pub-1/works`, ({ request }) => {
+      http.get(`${BASE}${path}`, ({ request }) => {
         seen.push(request.headers.get('Authorization'))
-        return HttpResponse.json(publicationWorkListFixture())
+        const status = statuses.shift() ?? 200
+        if (status === 200) return HttpResponse.json(body())
+        return HttpResponse.json({ error: { code: status, message: 'refused' } }, { status })
       }),
     )
     return seen
   }
 
+  function signedIn(onUnauthorized = vi.fn(() => null)) {
+    const http = new HttpClient({ baseUrl: BASE, getAccessToken: () => 'tok', onUnauthorized })
+    return { ns: new PublicationsNamespace(http), onUnauthorized }
+  }
+
   it("sends the Buyer's token", async () => {
     const seen = recordAuth()
-    await makeNamespace().listWorks('pub-1')
+    await send(signedIn().ns)
     expect(seen).toEqual(['Bearer tok'])
   })
 
   it('sends no Authorization header with no session', async () => {
     const seen = recordAuth()
-    await new PublicationsNamespace(new HttpClient({ baseUrl: BASE })).listWorks('pub-1')
+    await send(new PublicationsNamespace(new HttpClient({ baseUrl: BASE })))
     expect(seen).toEqual([null])
   })
 
   it('is not blocked by a dead session', async () => {
     const seen = recordAuth()
-    await expect(
-      new PublicationsNamespace(deadSessionHttp()).listWorks('pub-1'),
-    ).resolves.toBeDefined()
+    await expect(send(new PublicationsNamespace(deadSessionHttp()))).resolves.toBeDefined()
     expect(seen).toEqual([null])
+  })
+
+  it.each([401, 403])('drops a token the API refuses with %i and asks again', async (status) => {
+    const seen = recordAuth(status)
+    const { ns, onUnauthorized } = signedIn()
+    await expect(send(ns)).resolves.toBeDefined()
+    expect(seen).toEqual(['Bearer tok', null])
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
+  it.each([404, 422, 429, 502])('does not ask again after a %i', async (status) => {
+    const seen = recordAuth(status)
+    await expect(send(signedIn().ns)).rejects.toMatchObject({ statusCode: status })
+    expect(seen).toEqual(['Bearer tok'])
   })
 })
 
