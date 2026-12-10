@@ -107,15 +107,18 @@ describe('TokenManager when a refresh fails', () => {
     ['422', refused(422)],
   ]
 
-  it.each(rejected)('ends the session when the API rejects the refresh token (%s)', async (_label, error) => {
-    const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(error)
-    const { manager, storage } = makeManager({ initialTokens: expired(), refreshFn })
+  it.each(rejected)(
+    'ends the session when the API rejects the refresh token (%s)',
+    async (_label, error) => {
+      const refreshFn = vi.fn<RefreshFn>().mockRejectedValue(error)
+      const { manager, storage } = makeManager({ initialTokens: expired(), refreshFn })
 
-    await expect(manager.getAccessToken()).rejects.toThrow(
-      new AuthError('Token refresh failed. Please re-authenticate.'),
-    )
-    expect(storage.getTokens()).toBeNull()
-  })
+      await expect(manager.getAccessToken()).rejects.toThrow(
+        new AuthError('Token refresh failed. Please re-authenticate.'),
+      )
+      expect(storage.getTokens()).toBeNull()
+    },
+  )
 
   const temporary: [string, Error][] = [
     ['408', refused(408)],
