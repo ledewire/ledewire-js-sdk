@@ -1,5 +1,22 @@
 # @ledewire/node
 
+## 0.20.0
+
+### Minor Changes
+
+- 646c615: Sync with LedeWire API `513066b3`.
+
+  - **Breaking:** `invitation_token` is removed from `MerchantInviteResponse`. `merchant.users.invite()` no longer returns it: the invitee gets it only by email.
+  - **Breaking:** `accessToken` is removed from the MCP `get_content` receipt (`_meta["x402/payment-response"]` on the generated `McpFullContent` schema). The HTTP x402 `PAYMENT-RESPONSE` still carries it.
+  - `McpApiKey` and `McpApiKeyCreateResponse` carry `store_name`.
+  - **Breaking:** search results and purchases always carry `earnings_call`, which describes an earnings-call transcript and is `null` for every other work, so a hand-written mock of either needs it. `content.search()` takes `fiscal_year` and `fiscal_quarter`, and `ticker` now also returns the company's transcripts, so check `filing` for `null` where you filter by `ticker` alone.
+  - **Breaking:** `page_kind` can also be `discussion` or `data`, which an exhaustive `switch` has to handle.
+  - **Behaviour change:** a Store's work is now delivered under a `single-use` licence, so `license` on a new Store purchase is no longer `null`. Don't read `null` as "a Store's work".
+
+- cf66d73: `client.publications.list()` and `get()` send the client's token when it has one, as `listWorks()` does, so a signed-in Buyer may also see publications listed only to Buyers, such as SEC EDGAR. Without a session, or with one the API refuses, they are still sent anonymously.
+
+  Side effects: a client holding login credentials now logs in on these calls, and a login that fails fires `onAuthExpired`. A merchant or store session is refused here, so each call sends a second, anonymous request. A rejected refresh token ends the session, as on any other call.
+
 ## 0.19.0
 
 ### Minor Changes
