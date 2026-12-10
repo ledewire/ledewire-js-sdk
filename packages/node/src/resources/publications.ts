@@ -13,13 +13,20 @@ import type {
  * is licensable before authenticating, and a stale or expired session never
  * blocks a request.
  *
- * `listWorks` sends the Buyer's token when there is one, because a signed-in
- * Buyer has a rate-limit allowance of their own. `list` and `get` are always
- * sent without credentials. The API also accepts a Buyer token on those two: a
- * Buyer additionally sees the Publications listed only to signed-in Buyers, such
- * as SEC EDGAR, so their results here are always the anonymous list. To find SEC
- * filings, search with `content.search()` and its
- * `form_type`, `ticker` or `cik` filters.
+ * Every method sends the client's token when there is one. A signed-in Buyer may
+ * also see Publications listed only to Buyers, such as SEC EDGAR, and has a
+ * rate-limit allowance of their own on `listWorks`. A merchant's or store's token
+ * is refused here, so those clients see the anonymous results. If the API refuses the token
+ * or a new one can't be had, the request is sent anonymously, so a result may be
+ * the anonymous one even when a session is stored. A client holding login
+ * credentials (`apiKey`, or a Buyer key through `createAgentClient`) logs in to
+ * get a token.
+ *
+ * Not every Publication's works can be listed: for one that can't, such as SEC
+ * EDGAR, `listWorks` throws a `LedewireError` with `statusCode === 422`. Search
+ * those with `content.search()`, and SEC filings with its `form_type`, `ticker`
+ * or `cik` filters. A caller the Publication isn't shown to gets a
+ * `NotFoundError` instead.
  *
  * @example
  * ```ts
@@ -70,14 +77,14 @@ export class PublicationsNamespace {
         bulk_licensable: params.bulk_licensable,
         'topics[]': params.topics,
       },
-      { auth: false },
+      { auth: 'optional' },
     )
   }
 
   /**
    * Returns one publication, exactly as its row in {@link PublicationsNamespace.list}
    * shows it. Served from the same registry, so it answers while the broker is
-   * unreachable. An id the list would not show is a 404 here too.
+   * unreachable. An id the list would not show the same caller is a 404 here too.
    *
    * @param id - The publication ID.
    * @returns The publication.
@@ -85,7 +92,7 @@ export class PublicationsNamespace {
    */
   async get(id: string): Promise<Publication> {
     return this.http.get<Publication>(`/v1/publications/${encodeURIComponent(id)}`, undefined, {
-      auth: false,
+      auth: 'optional',
     })
   }
 
@@ -124,6 +131,10 @@ export class PublicationsNamespace {
    *   `cursor` for the next page, `limit` (defaults to the maximum, 1000), and
    *   `page_kind` to keep only works of one Page kind.
    * @returns A page of the publication's works.
+   * @throws {LedewireError} (`statusCode === 422`) when the publication is one
+   *   the caller can see but its works can't be listed, such as SEC EDGAR for a
+   *   signed-in Buyer. Use `content.search()` for those.
+   * @throws {NotFoundError} when {@link PublicationsNamespace.get} would too.
    * @throws {RateLimitError} (`statusCode === 429`) when the endpoint's rate
    *   limit is exhausted. The SDK does not retry automatically. Wait
    *   `err.retryAfter` seconds before calling again, when it is set.
