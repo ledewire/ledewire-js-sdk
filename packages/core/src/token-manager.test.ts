@@ -160,6 +160,7 @@ describe('TokenManager when a refresh fails', () => {
 
     await expect(manager.handleUnauthorized()).rejects.toThrow(AuthError)
     expect(storage.getTokens()).toBeNull()
+    // onAuthExpired is not called in this path: the error is propagated.
   })
 
   it('uses a token that has not expired yet when refreshing it early fails temporarily', async () => {

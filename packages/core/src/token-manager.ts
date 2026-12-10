@@ -38,8 +38,11 @@ export interface TokenManagerOptions {
    */
   onTokenRefreshed?: (tokens: StoredTokens) => void | Promise<void>
   /**
-   * Called when the session has ended and the user must re-authenticate, never
-   * for a refresh that failed temporarily. Typically used to redirect to login or emit a UI event.
+   * Called when a `401` arrives with no session stored, so the user must
+   * re-authenticate. A rejected refresh token clears the session and throws
+   * `AuthError` without calling this; it fires on a later `401`. A refresh that
+   * failed temporarily does not call it. See `login` for when that calls it.
+   * Typically used to redirect to login or emit a UI event.
    *
    * @example
    * ```ts

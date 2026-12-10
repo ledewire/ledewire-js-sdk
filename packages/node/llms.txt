@@ -67,7 +67,7 @@ const client = createClient({
   // Do NOT use for persistence — storage.setTokens already handles that.
   // Providing both storage and onTokenRefreshed will double-write on refresh.
   onTokenRefreshed: (tokens: StoredTokens) => Promise<void> | void,
-  onAuthExpired: () => void,  // called when the session ends, not on a temporary refresh failure — re-authenticate
+  onAuthExpired: () => void,  // called when refresh fails — re-authenticate
                               // (with apiKey: when an automatic login fails, once per attempt)
 })
 ```

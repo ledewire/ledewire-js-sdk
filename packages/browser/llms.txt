@@ -43,7 +43,7 @@ const lw = init({
   storage?: TokenStorage,
 
   onTokenRefreshed?: (tokens: StoredTokens) => void,
-  onAuthExpired?: () => void,  // called when the session ends, not on a temporary refresh failure — show login UI
+  onAuthExpired?: () => void,  // called when refresh fails — show login UI
 })
 ```
 
