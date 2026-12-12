@@ -48,7 +48,7 @@ packages/node/src/
     auth.ts              ← buyer auth
     merchant/{auth,users,content,sales,buyers,config}.ts
     wallet.ts / purchases.ts / content.ts / checkout.ts
-    acquisitions.ts      ← bulk licensing: quote, authorize, corpus, signed manifest
+    acquisitions.ts      ← bulk licensing: estimate, quote, authorize, corpus, signed manifest
     publications.ts      ← bulk-licensing catalog (public)
     x402.ts               ← x402 Bazaar resource discovery (public)
     user/{api-keys,spend-cap,mcp-keys,payment-keys}.ts

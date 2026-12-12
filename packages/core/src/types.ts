@@ -566,6 +566,15 @@ export type ContentSearchResponse = components['schemas']['ContentSearchResponse
  */
 export type AcquisitionResponse = components['schemas']['AcquisitionResponse']
 
+/**
+ * The average price of a sample of works, from `POST /v1/acquisitions/estimate`.
+ * An estimate only: nothing is reserved and nothing is sold at it. Each work is
+ * priced as a Bulk acquisition's quote would price it, and counted in
+ * `unpriced_count` wherever that quote would exclude it. `average_price_micros`
+ * is null, never 0, when no work in the sample is priced.
+ */
+export type AcquisitionEstimateResponse = components['schemas']['AcquisitionEstimateResponse']
+
 /** The priced Selection of an {@link AcquisitionResponse}, and the promise made about it. */
 export type AcquisitionQuote = components['schemas']['AcquisitionQuote']
 

@@ -195,6 +195,7 @@ describe('createMockClient', () => {
     expect(typeof client.topics.list).toBe('function')
     for (const method of [
       'create',
+      'estimate',
       'get',
       'requote',
       'acknowledgeExclusions',

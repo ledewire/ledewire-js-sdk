@@ -30,7 +30,7 @@ See `OVERVIEW.md` for the full design rationale and build order.
 | `packages/browser/src/client.ts`                  | `init()` factory for browsers                                                                                         |
 | `packages/browser/src/local-storage-adapter.ts`   | `localStorage`-backed token storage (persists across tabs/restarts)                                                   |
 | `packages/browser/src/session-storage-adapter.ts` | `sessionStorage`-backed token storage (tab-scoped, recommended for widgets)                                           |
-| `packages/node/src/resources/acquisitions.ts`     | Bulk-licensing flow: quote, authorize, corpus download, signed manifest                                               |
+| `packages/node/src/resources/acquisitions.ts`     | Bulk-licensing flow: price estimate, quote, authorize, corpus download, signed manifest                               |
 | `packages/node/src/resources/publications.ts`     | Bulk-licensing catalog: publications and their works (public)                                                         |
 | `packages/node/src/resources/company/`            | Company wallets: membership, invitations, members, Machine users, top-ups, reports (copied verbatim into browser)     |
 | `packages/core/src/spend-cap.ts`                  | `spendCapErrorFromBody()` — shared 402 body parser to `SpendCapReachedError` (used by `HttpClient` and `x402-client`) |
@@ -66,7 +66,7 @@ client.purchases.*              create (single-use delivery), list, get, verify 
 client.content.*                public content with buyer access info
 client.checkout.*               checkout state machine
 client.publications.*           bulk-licensing catalog: publications + their works (public)
-client.acquisitions.*           bulk licensing: quote, cancel, authorize, corpus download, signed manifest
+client.acquisitions.*           bulk licensing: estimate, quote, cancel, authorize, corpus download, signed manifest
 client.x402.*                   public x402 Bazaar resource discovery (no auth required)
 ```
 

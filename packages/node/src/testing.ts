@@ -287,6 +287,7 @@ export function createMockClient(
     },
     acquisitions: {
       create: stub(),
+      estimate: stub(),
       get: stub(),
       requote: stub(),
       acknowledgeExclusions: stub(),

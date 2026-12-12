@@ -744,6 +744,10 @@ the delivered corpus and its signed manifest. Every method requires a buyer
 JWT except `signingKeyHistory()`, which is public.
 
 ```ts
+client.acquisitions.estimate(urls: string[])         → Promise<AcquisitionEstimateResponse>      // 1–50 URLs; average price only — nothing reserved or sold
+// AcquisitionEstimateResponse: { average_price_micros: number | null, priced_count, unpriced_count }
+// average_price_micros is null (never 0) when nothing in the sample is priced. A 503 with
+// type 'estimate_unavailable' means try again shortly. A quote, not the estimate, is what binds.
 client.acquisitions.create({ urls: string[] })       → Promise<AcquisitionResponse>              // 201, quote_state: 'pending'
 client.acquisitions.get(id)                          → Promise<AcquisitionResponse>              // poll this for quote + run progress
 client.acquisitions.requote(id)                      → Promise<AcquisitionResponse>              // 202 — re-price at today's rates
@@ -763,8 +767,9 @@ client.acquisitions.signingKeyHistory()               → Promise<SigningKeyHist
 
 **Polling:** while a step is in progress (quote pricing, run in flight, corpus
 assembling) `AcquisitionResponse` / `CorpusResponse` carry `poll_after_seconds`
-(2–60, also sent as `Retry-After`). Wait that long, re-poll, and stop when the
-field is absent. Don't use fixed sleeps.
+(2–60, at most 10 while a quote is `pending`; also sent as `Retry-After`).
+Wait that long, re-poll, and stop when the field is absent. Don't use fixed
+sleeps.
 
 **Cancel:** `cancel()` withdraws a `quoted` acquisition (any quote state; no
 money moves). A held one (`authorized`/`acquiring`) can be cancelled only if a

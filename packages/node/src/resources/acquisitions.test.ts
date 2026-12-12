@@ -99,6 +99,98 @@ describe('acquisitions.get', () => {
 })
 
 // ---------------------------------------------------------------------------
+// acquisitions.estimate
+// ---------------------------------------------------------------------------
+
+describe('acquisitions.estimate', () => {
+  it('posts the URLs with the Buyer token and returns the estimate as received', async () => {
+    const fixture = { average_price_micros: 1_250_000, priced_count: 2, unpriced_count: 1 }
+    server.use(
+      http.post(`${BASE}/v1/acquisitions/estimate`, async ({ request }) => {
+        expect(request.headers.get('Authorization')).toBe('Bearer tok')
+        expect(await request.json()).toEqual({
+          urls: ['https://example.com/articles/1', 'https://example.com/articles/2'],
+        })
+        return HttpResponse.json(fixture)
+      }),
+    )
+
+    const result = await makeNamespace().estimate([
+      'https://example.com/articles/1',
+      'https://example.com/articles/2',
+    ])
+
+    expect(result).toEqual(fixture)
+  })
+
+  it('returns a null average as null when nothing in the sample is priced', async () => {
+    server.use(
+      http.post(`${BASE}/v1/acquisitions/estimate`, () =>
+        HttpResponse.json({ average_price_micros: null, priced_count: 0, unpriced_count: 3 }),
+      ),
+    )
+
+    const result = await makeNamespace().estimate(['https://example.com/articles/1'])
+
+    expect(result.average_price_micros).toBeNull()
+  })
+
+  it('throws a LedewireError carrying estimate_unavailable and 503 when prices cannot be asked for', async () => {
+    server.use(
+      http.post(`${BASE}/v1/acquisitions/estimate`, () =>
+        HttpResponse.json(
+          errorResponseFixture(503, 'Prices could not be asked for', 'estimate_unavailable'),
+          { status: 503 },
+        ),
+      ),
+    )
+
+    const err: unknown = await makeNamespace()
+      .estimate(['https://example.com/articles/1'])
+      .catch((e: unknown) => e)
+
+    expect(err).toBeInstanceOf(LedewireError)
+    expect(err).toMatchObject({ statusCode: 503, type: 'estimate_unavailable' })
+  })
+
+  it('throws a LedewireError with status 400 for an empty list', async () => {
+    server.use(
+      http.post(`${BASE}/v1/acquisitions/estimate`, () =>
+        HttpResponse.json(errorResponseFixture(400, 'urls must contain 1 to 50 URLs'), {
+          status: 400,
+        }),
+      ),
+    )
+
+    const err: unknown = await makeNamespace()
+      .estimate([])
+      .catch((e: unknown) => e)
+
+    expect(err).toBeInstanceOf(LedewireError)
+    expect(err).toMatchObject({ statusCode: 400, type: undefined })
+  })
+
+  it("sends more than 50 URLs as given and throws the API's 400", async () => {
+    const urls = Array.from({ length: 51 }, (_, i) => `https://example.com/articles/${String(i)}`)
+    server.use(
+      http.post(`${BASE}/v1/acquisitions/estimate`, async ({ request }) => {
+        expect(((await request.json()) as { urls: string[] }).urls).toHaveLength(51)
+        return HttpResponse.json(errorResponseFixture(400, 'urls must contain 1 to 50 URLs'), {
+          status: 400,
+        })
+      }),
+    )
+
+    const err: unknown = await makeNamespace()
+      .estimate(urls)
+      .catch((e: unknown) => e)
+
+    expect(err).toBeInstanceOf(LedewireError)
+    expect(err).toMatchObject({ statusCode: 400, type: undefined })
+  })
+})
+
+// ---------------------------------------------------------------------------
 // acquisitions.requote
 // ---------------------------------------------------------------------------
 
