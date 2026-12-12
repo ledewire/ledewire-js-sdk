@@ -3414,7 +3414,7 @@ export interface paths {
     put?: never
     /**
      * Refresh an access token
-     * @description Exchanges a refresh token for a new token pair; the refresh token is rotated. A refresh token issued by a merchant login answers in the merchant shape (with `stores`), one issued by a store API-key login in the store shape (with `store_id`); every other refresh token answers in the plain shape.
+     * @description Exchanges a refresh token for a new token pair; the refresh token is rotated. For 60 seconds after that, sending the replaced token again answers with a new access token and the refresh token that replaced it, unless that one has itself been replaced since, by another refresh or a sign-in. A refresh token issued by a merchant login answers in the merchant shape (with `stores`), one issued by a store API-key login in the store shape (with `store_id`); every other refresh token answers in the plain shape.
      */
     post: {
       parameters: {
@@ -3450,7 +3450,7 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse']
           }
         }
-        /** @description Unknown or expired refresh token; the two are not distinguished. */
+        /** @description Unknown, expired or replaced refresh token; they are not distinguished. */
         401: {
           headers: {
             [name: string]: unknown
@@ -7621,6 +7621,89 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/acquisitions/estimate': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Estimate the average price of a sample of works
+     * @description Prices up to 50 works at once and answers their average price, without opening a Bulk acquisition. Meant for showing an average price and a rough total as soon as a Buyer filters a Publication's works: price a sample of them, and multiply.
+     *
+     *     **An estimate only.** Nothing is reserved, nothing is written, and nothing is sold at it. Each work is priced as a quote would price it, so a quote of the same works at the same rates comes to the same prices, but rates move and a quote is what binds.
+     *
+     *     **Authorization:** buyer JWT.
+     */
+    post: {
+      parameters: {
+        query?: never
+        header?: never
+        path?: never
+        cookie?: never
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['AcquisitionEstimateRequest']
+        }
+      }
+      responses: {
+        /** @description The estimate */
+        200: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['AcquisitionEstimateResponse']
+          }
+        }
+        /** @description No `urls`, an empty list or more than 50, a `urls` that is not an array of strings, or an element that is blank or contains a line break (the message gives its index). */
+        400: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Missing or invalid token (`Request must include a valid Bearer Token`, `Invalid token`), or the caller is a deactivated Machine user (`Machine user is deactivated`). A buyer token whose user no longer exists gets `User not found`. */
+        401: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description `Invalid Role`: the token is not a buyer token. */
+        403: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description `estimate_unavailable`: the prices could not be asked for just now. Nothing was written; send the same request again shortly. With no `error.type`, no store for brokered sales is configured. */
+        503: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/acquisitions/{id}': {
     parameters: {
       query?: never
@@ -9366,7 +9449,7 @@ export interface components {
         /**
          * @description Machine-readable reason, present on refusals that carry one. Branch on this rather than on `message`, which is prose and may be reworded. `retrieval_failed` is transient and worth retrying; `not_licensable` means report it undelivered; `not_found` means the publisher no longer has the work, so report it undelivered and do not retry; `price_drifted` means re-quote; `client_error` is ours to fix and must never be retried unchanged; `insufficient_funds` is cleared by funding the wallet and `daily_spend_cap_reached` deliberately is not; `not_subscribed` means the Buyer's Company has no access to the work, and is not retried. Each code means the same whichever kind of work was being bought.
          *
-         *     On the Bulk acquisition steps: `exclusions_unacknowledged` means post the acknowledgement first; `quote_not_ready` means keep polling a `pending` quote or re-quote a `failed` one (`quote_state` says which); `quote_expired` and `quote_in_progress` mean re-quote, and wait for the re-quote already running; `invalid_acquisition_state` means re-read the acquisition (`status` and `expected_status` are alongside); `nothing_to_hold` means every work was excluded and a different selection is needed; `run_not_started` means the run could not be queued, so nothing was held and the same authorization is safe to retry. `selection_too_large` (with `maximum` and `submitted`) means trim the Selection; `selection_value_too_large` (with `maximum_cents` and `submitted`) means split it into two acquisitions.
+         *     On the Bulk acquisition steps: `exclusions_unacknowledged` means post the acknowledgement first; `quote_not_ready` means keep polling a `pending` quote or re-quote a `failed` one (`quote_state` says which); `quote_expired` and `quote_in_progress` mean re-quote, and wait for the re-quote already running; `invalid_acquisition_state` means re-read the acquisition (`status` and `expected_status` are alongside); `nothing_to_hold` means every work was excluded and a different selection is needed; `run_not_started` means the run could not be queued, so nothing was held and the same authorization is safe to retry. `selection_too_large` (with `maximum` and `submitted`) means trim the Selection; `selection_value_too_large` (with `maximum_cents` and `submitted`) means split it into two acquisitions. `estimate_unavailable` means the prices behind an estimate could not be asked for just now: nothing was written, and the same request may be sent again.
          *
          *     `invitation_not_accepted` means a store or Company invitation was refused; `reason` alongside says why (see `InvitationNotAcceptedError`).
          *
@@ -9397,6 +9480,7 @@ export interface components {
           | 'run_not_started'
           | 'selection_too_large'
           | 'selection_value_too_large'
+          | 'estimate_unavailable'
           | 'invitation_not_accepted'
           | 'email_not_verified'
           | 'invalid_cursor'
@@ -11528,6 +11612,19 @@ export interface components {
       data: components['schemas']['AcquisitionWork'][]
       pagination: components['schemas']['PaginationMeta']
     }
+    AcquisitionEstimateRequest: {
+      /** @description The works to price, 1 to 50 of them, one URL per element, taken whole as in `POST /v1/acquisitions`. A blank element, or one containing a line break, is a 400. */
+      urls: string[]
+    }
+    /** @description The average price of a sample of works, an estimate only: nothing is reserved and nothing is sold at it. A work is priced exactly as a Bulk acquisition's quote would price it, Markup included, and counted as unpriced wherever that quote would exclude it. */
+    AcquisitionEstimateResponse: {
+      /** @description The mean price of the priced works, in micros (1,000,000 to the dollar), rounded to the micro. Null when no work is priced, never 0. */
+      average_price_micros: number | null
+      /** @description How many of the works the average is over. */
+      priced_count: number
+      /** @description How many works carry no price a Bulk acquisition would sell at: no rate, a licence too narrow for a corpus, a price above the per-work ceiling, a duplicate, a malformed URL, or a work not sold in bulk. They are left out of the average. */
+      unpriced_count: number
+    }
     /**
      * @description A Bulk acquisition — the one resource the whole flow hangs off. The Buyer holds this id from the moment they submit a Selection, and every later step reads or advances it: the quote arrives on it, the acknowledgement is a timestamp on it, the hold is sized from its total, and the run writes its outcome back to it.
      *
@@ -11581,7 +11678,7 @@ export interface components {
         /** @description Quoted and not yet reached. What a resumed run will attempt. */
         outstanding: number
       }
-      /** @description Seconds to wait before polling again, also sent as `Retry-After`. Present only while there is something to wait for — `quote_state` is `pending` on a `quoted` acquisition, or `status` is `authorized` or `acquiring` — and absent otherwise, so a client can poll for as long as the field is there. Grows with the size of the Selection, from 2 seconds to at most 60. */
+      /** @description Seconds to wait before polling again, also sent as `Retry-After`. Present only while there is something to wait for — `quote_state` is `pending` on a `quoted` acquisition, or `status` is `authorized` or `acquiring` — and absent otherwise, so a client can poll for as long as the field is there. Grows with the size of the Selection, from 2 seconds to at most 60; while the quote is `pending` it is at most 10. */
       poll_after_seconds?: number
       /** Format: date-time */
       created_at: string
@@ -12077,7 +12174,7 @@ export interface components {
     SellerContentSuccessor: string
     /** @description Seconds to wait before retrying, as an integer. 60 when a per-IP budget tripped (each is counted over a one-minute window). When a per-account backoff refused the request it is what remains of that account's block, which grows with repeated failures, up to 900. */
     AuthRetryAfter: number
-    /** @description Seconds to wait before polling again, sent only while a bulk step is still in progress — a quote being priced, a run in flight, a corpus queued or assembling — and equal to the body's `poll_after_seconds`. Absent once there is nothing left to wait for. Sized from the selection: at least 2 and at most 60. */
+    /** @description Seconds to wait before polling again, sent only while a bulk step is still in progress — a quote being priced, a run in flight, a corpus queued or assembling — and equal to the body's `poll_after_seconds`. Absent once there is nothing left to wait for. Sized from the selection: at least 2 and at most 60, and at most 10 while a quote is being priced. */
     PollRetryAfter: number
   }
   pathItems: never
