@@ -78,8 +78,8 @@ export type CorpusDownloadResult =
  * **Polling:** while a step is still in progress — a quote being priced, a run
  * in flight, a corpus queued or assembling — the response carries
  * `poll_after_seconds` (2–60, sized from the Selection, and at most 10 while
- * a quote is `pending`; also sent as `Retry-After`). Wait that long before polling again; the field is absent once
- * there is nothing left to wait for.
+ * a quote is `pending`; also sent as `Retry-After`). Wait that long before
+ * polling again; the field is absent once there is nothing left to wait for.
  *
  * @example
  * ```ts
@@ -171,7 +171,11 @@ export class AcquisitionsNamespace {
    *   is priced) and how many works were priced and unpriced.
    * @throws {LedewireError} With `statusCode === 503` and
    *   `type === 'estimate_unavailable'` when the prices could not be asked for
-   *   just now. Nothing was written; send the same request again shortly.
+   *   just now. Nothing was written; send the same request again shortly. A 503
+   *   with no `type` means the API has no store configured for brokered sales,
+   *   which retrying will not fix.
+   * @throws {LedewireError} With `statusCode === 400` for an empty list, more
+   *   than 50 URLs, or a blank element.
    *
    * @example
    * ```ts

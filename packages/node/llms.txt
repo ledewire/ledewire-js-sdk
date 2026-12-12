@@ -767,8 +767,9 @@ client.acquisitions.signingKeyHistory()               → Promise<SigningKeyHist
 
 **Polling:** while a step is in progress (quote pricing, run in flight, corpus
 assembling) `AcquisitionResponse` / `CorpusResponse` carry `poll_after_seconds`
-(2–60, at most 10 while a quote is `pending`; also sent as `Retry-After`). Wait that long, re-poll, and stop when the
-field is absent. Don't use fixed sleeps.
+(2–60, at most 10 while a quote is `pending`; also sent as `Retry-After`).
+Wait that long, re-poll, and stop when the field is absent. Don't use fixed
+sleeps.
 
 **Cancel:** `cancel()` withdraws a `quoted` acquisition (any quote state; no
 money moves). A held one (`authorized`/`acquiring`) can be cancelled only if a

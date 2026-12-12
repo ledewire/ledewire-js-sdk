@@ -169,6 +169,25 @@ describe('acquisitions.estimate', () => {
     expect(err).toBeInstanceOf(LedewireError)
     expect(err).toMatchObject({ statusCode: 400, type: undefined })
   })
+
+  it("sends more than 50 URLs as given and throws the API's 400", async () => {
+    const urls = Array.from({ length: 51 }, (_, i) => `https://example.com/articles/${String(i)}`)
+    server.use(
+      http.post(`${BASE}/v1/acquisitions/estimate`, async ({ request }) => {
+        expect(((await request.json()) as { urls: string[] }).urls).toHaveLength(51)
+        return HttpResponse.json(errorResponseFixture(400, 'urls must contain 1 to 50 URLs'), {
+          status: 400,
+        })
+      }),
+    )
+
+    const err: unknown = await makeNamespace()
+      .estimate(urls)
+      .catch((e: unknown) => e)
+
+    expect(err).toBeInstanceOf(LedewireError)
+    expect(err).toMatchObject({ statusCode: 400, type: undefined })
+  })
 })
 
 // ---------------------------------------------------------------------------
