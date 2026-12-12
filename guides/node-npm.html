@@ -575,6 +575,12 @@ try {
         corpus once the run settles.
       </p>
       <p>
+        To show a price before quoting, <code>client.acquisitions.estimate(urls)</code> prices a
+        sample of 1 to 50 works and returns their <code>average_price_micros</code> (null when none
+        is priced). It is an estimate only: nothing is reserved or sold at it, and the quote is what
+        binds.
+      </p>
+      <p>
         Poll at the interval the server sends in <code>poll_after_seconds</code>, for as long as
         that field is present.
       </p>
