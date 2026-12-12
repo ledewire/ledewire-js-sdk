@@ -57,7 +57,7 @@ const stores = await client.merchant.auth.listStores()
 | `client.company`               | Company wallets: membership, invitations, members, Machine users, top-ups, spend reports      |
 | `client.publications`          | Bulk-licensing catalog: publications and their works (public)                                 |
 | `client.topics`                | Topic directory: the subjects publications cover, with how many carry each (public)           |
-| `client.acquisitions`          | Bulk licensing: quote, authorize, corpus download, signed manifest                            |
+| `client.acquisitions`          | Bulk licensing: price estimate, quote, authorize, corpus download, signed manifest            |
 | `client.x402`                  | Public x402 Bazaar discovery, origin verification and the accessToken JWKS (no auth required) |
 | `client.merchant.auth`         | Merchant login (email / Google), store discovery, password reset, accept a store invitation   |
 | `client.merchant.users`        | Merchant user management (invite, list, update, remove)                                       |
@@ -457,8 +457,14 @@ const { works } = await client.publications.listWorks(publication.id, {
   page_kind: 'article', // optional: a filtered page may be empty before next_cursor is null
 })
 
+// Optional: estimate the average price from a sample of up to 50 works first.
+// Nothing is reserved or sold at it; the quote below is what binds.
+const estimate = await client.acquisitions.estimate(works.slice(0, 50).map((w) => w.url))
+// estimate.average_price_micros is null when nothing in the sample is priced
+
 // 2. Submit the Selection. Quoting is asynchronous: poll for as long as the
-// response carries poll_after_seconds (2–60s, sized from the Selection).
+// response carries poll_after_seconds (2–60s, sized from the Selection, at most
+// 10s while the quote is pending).
 const wait = (s: number) => new Promise((r) => setTimeout(r, s * 1000))
 let acquisition = await client.acquisitions.create({ urls: works.map((w) => w.url) })
 while (acquisition.poll_after_seconds !== undefined) {

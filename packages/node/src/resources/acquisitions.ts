@@ -2,6 +2,7 @@ import type { HttpClient } from '@ledewire/core'
 import { LedewireError } from '@ledewire/core'
 import type {
   AcquisitionCreateRequest,
+  AcquisitionEstimateResponse,
   AcquisitionResponse,
   AcquisitionWorksParams,
   CorpusManifestResponse,
@@ -76,8 +77,8 @@ export type CorpusDownloadResult =
  *
  * **Polling:** while a step is still in progress — a quote being priced, a run
  * in flight, a corpus queued or assembling — the response carries
- * `poll_after_seconds` (2–60, sized from the Selection, also sent as
- * `Retry-After`). Wait that long before polling again; the field is absent once
+ * `poll_after_seconds` (2–60, sized from the Selection, and at most 10 while
+ * a quote is `pending`; also sent as `Retry-After`). Wait that long before polling again; the field is absent once
  * there is nothing left to wait for.
  *
  * @example
@@ -152,6 +153,39 @@ export class AcquisitionsNamespace {
    */
   async create(body: AcquisitionCreateRequest): Promise<AcquisitionResponse> {
     return this.http.post<AcquisitionResponse>('/v1/acquisitions', body)
+  }
+
+  /**
+   * Estimates the average price of a sample of works, without opening a Bulk
+   * acquisition. Meant for showing an average price, and a rough total, as soon
+   * as a buyer filters a Publication's works: price a sample of them and
+   * multiply.
+   *
+   * **An estimate only.** Nothing is reserved, nothing is written and nothing is
+   * sold at this price. Each work is priced as a quote would price it, but rates
+   * move: the quote from {@link create} is what binds.
+   *
+   * @param urls - The works to price: 1 to 50 URLs, each taken whole as in
+   *   {@link create}. An empty list, more than 50, or a blank element is a 400.
+   * @returns The sample's average price in micros (`null`, never 0, when no work
+   *   is priced) and how many works were priced and unpriced.
+   * @throws {LedewireError} With `statusCode === 503` and
+   *   `type === 'estimate_unavailable'` when the prices could not be asked for
+   *   just now. Nothing was written; send the same request again shortly.
+   *
+   * @example
+   * ```ts
+   * const { works } = await client.publications.listWorks(publicationId)
+   * const sample = works.slice(0, 50).map((work) => work.url)
+   * const estimate = await client.acquisitions.estimate(sample)
+   * if (estimate.average_price_micros !== null) {
+   *   const roughTotal = (estimate.average_price_micros * works.length) / 1_000_000
+   *   console.log(`About $${roughTotal.toFixed(2)} for these ${works.length} works`)
+   * }
+   * ```
+   */
+  async estimate(urls: string[]): Promise<AcquisitionEstimateResponse> {
+    return this.http.post<AcquisitionEstimateResponse>('/v1/acquisitions/estimate', { urls })
   }
 
   /**

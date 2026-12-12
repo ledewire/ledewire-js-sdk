@@ -113,6 +113,7 @@ export type {
   PublicationWorkListResponse,
   PublicationWorksParams,
   AcquisitionResponse,
+  AcquisitionEstimateResponse,
   AcquisitionQuote,
   AcquisitionWork,
   AcquisitionWorksParams,

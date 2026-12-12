@@ -36,6 +36,7 @@ import type {
 import type { NodeClient } from './client.js'
 import type {
   AcquisitionCreateRequest,
+  AcquisitionEstimateResponse,
   AcquisitionWorksParams,
   BuyerContentSearchRequest,
   CompanyMachineUserUpdateRequest,
@@ -223,6 +224,15 @@ describe('hand-named types alias the spec', () => {
     // `limit` is the spec's alias for `per_page`; the SDK takes one name for it.
     expectTypeOf<AcquisitionWorksParams>().toEqualTypeOf<
       Omit<OperationQuery<'/v1/acquisitions/{acquisition_id}/works', 'get'>, 'limit'>
+    >()
+  })
+
+  it("acquisitions.estimate takes the body's urls and answers AcquisitionEstimateResponse", () => {
+    type Op = OperationOk<'/v1/acquisitions/estimate', 'post'>
+    expectTypeOf<AcquisitionEstimateResponse>().toEqualTypeOf<Op>()
+    expectTypeOf<Returns<NodeClient['acquisitions']['estimate']>>().toEqualTypeOf<Op>()
+    expectTypeOf<Parameters<NodeClient['acquisitions']['estimate']>>().toEqualTypeOf<
+      [OperationBody<'/v1/acquisitions/estimate', 'post'>['urls']]
     >()
   })
 
