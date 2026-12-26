@@ -101,6 +101,14 @@ jobs:
           # to report in the PR, not a reason to fail the sweep.
           pnpm audit > "$RUNNER_TEMP/audit.txt" 2>&1 || true
 
+          # A PR body is capped at 65,536 characters. The tables are a few KB, so
+          # cut a long audit short rather than have `gh pr create` refuse the body.
+          if [ "$(wc -c < "$RUNNER_TEMP/audit.txt")" -gt 40000 ]; then
+            head -c 40000 "$RUNNER_TEMP/audit.txt" > "$RUNNER_TEMP/audit.cut"
+            printf '\n… truncated; run `pnpm audit` on the branch for the rest.\n' >> "$RUNNER_TEMP/audit.cut"
+            mv "$RUNNER_TEMP/audit.cut" "$RUNNER_TEMP/audit.txt"
+          fi
+
           {
             echo 'Automated `pnpm update` sweep against `'"$BASE_BRANCH"'`.'
             echo

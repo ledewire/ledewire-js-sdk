@@ -89,6 +89,35 @@ describe('sweepReport on package-lock.json', () => {
     expect(sweepReport(before, after)).toContain('| semver | 6.3.0, 7.7.1 | 6.3.1, 7.7.2 |')
   })
 
+  it('names a direct alias by the package it installs, and lists it only once', () => {
+    const lock = (v: string) =>
+      npmLock(
+        { 'string-width-cjs': 'npm:string-width@^4' },
+        { 'node_modules/string-width-cjs': { name: 'string-width', version: v } },
+      )
+
+    const report = sweepReport(lock('4.2.3'), lock('4.2.4'))
+
+    expect(report).toContain('| string-width | 4.2.3 | 4.2.4 |')
+    expect(report).not.toContain('<details>')
+  })
+
+  it('reports a nested copy of a direct dependency as transitive when only it moved', () => {
+    const lock = (nested: string) =>
+      npmLock(
+        { semver: '^7.7.1' },
+        {
+          'node_modules/semver': { version: '7.7.1' },
+          'node_modules/a/node_modules/semver': { version: nested },
+        },
+      )
+
+    const [direct, transitive] = sweepReport(lock('6.3.0'), lock('6.3.1')).split('<details>')
+
+    expect(direct).toContain('No direct dependency changed.')
+    expect(transitive).toContain('| semver | 6.3.0 | 6.3.1 |')
+  })
+
   it('says so when no direct dependency moved, and leaves out an empty <details>', () => {
     const lock = npmLock({ next: '^16.4.6' }, { 'node_modules/next': { version: '16.4.6' } })
 

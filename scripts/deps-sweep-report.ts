@@ -13,6 +13,9 @@ import { readFileSync } from 'node:fs'
 /** Package name → every version of it the lockfile resolves. */
 type Versions = Map<string, Set<string>>
 
+/** One row of a report table. */
+type Change = [name: string, from: string, to: string]
+
 interface Resolved {
   /** What the project itself (or, in a workspace, any of its importers) depends on. */
   direct: Versions
@@ -25,12 +28,11 @@ const ABSENT = '—'
 const REMOVED = 'removed'
 
 export function sweepReport(before: string, after: string): string {
-  const from = resolve(before)
-  const to = resolve(after)
+  const from = resolveLockfile(before)
+  const to = resolveLockfile(after)
 
-  const directNames = new Set([...from.direct.keys(), ...to.direct.keys()])
   const direct = changes(from.direct, to.direct)
-  const transitive = changes(from.all, to.all).filter(([name]) => !directNames.has(name))
+  const transitive = changes(indirect(from), indirect(to))
 
   const out = [direct.length > 0 ? table(direct) : 'No direct dependency changed.']
 
@@ -50,10 +52,21 @@ export function sweepReport(before: string, after: string): string {
   return out.join('\n')
 }
 
-function changes(from: Versions, to: Versions): [string, string, string][] {
+// The copies the project doesn't depend on itself: every package outside
+// `direct`, and any other version of one inside it (a nested `next` under a
+// plugin, say), so a change to such a copy is reported as transitive.
+function indirect({ direct, all }: Resolved): Versions {
+  const out: Versions = new Map()
+  for (const [name, versions] of all) {
+    for (const v of versions) if (!direct.get(name)?.has(v)) add(out, name, v)
+  }
+  return out
+}
+
+function changes(from: Versions, to: Versions): Change[] {
   const names = [...new Set([...from.keys(), ...to.keys()])].sort()
 
-  return names.flatMap((name): [string, string, string][] => {
+  return names.flatMap((name): Change[] => {
     const was = cell(from.get(name))
     const now = cell(to.get(name))
 
@@ -67,7 +80,7 @@ function cell(versions: Set<string> | undefined): string | undefined {
   return [...versions].sort().join(', ')
 }
 
-function table(rows: [string, string, string][]): string {
+function table(rows: Change[]): string {
   return [
     '| Package | From | To |',
     '| --- | --- | --- |',
@@ -75,7 +88,7 @@ function table(rows: [string, string, string][]): string {
   ].join('\n')
 }
 
-function resolve(lockfile: string): Resolved {
+function resolveLockfile(lockfile: string): Resolved {
   return lockfile.trimStart().startsWith('{') ? resolveNpm(lockfile) : resolvePnpm(lockfile)
 }
 
@@ -111,7 +124,9 @@ function resolveNpm(lockfile: string): Resolved {
   const groups = [root.dependencies, root.devDependencies, root.optionalDependencies]
   for (const dep of groups.flatMap((group) => Object.keys(group ?? {}))) {
     const entry = packages[`node_modules/${dep}`]
-    if (entry?.version && !entry.link) add(direct, dep, entry.version)
+    // Keyed like `all`, by the installed package's own name, so an alias
+    // isn't also counted as transitive under its real one.
+    if (entry?.version && !entry.link) add(direct, entry.name ?? dep, entry.version)
   }
 
   return { direct, all }
