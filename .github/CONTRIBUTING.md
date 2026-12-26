@@ -48,6 +48,35 @@ both published packages via the internal workspace dependency.
 
 Run `pnpm format` before committing to avoid CI format failures.
 
+## Dependency update sweep
+
+`.github/workflows/deps-update-sweep.yml` runs every Monday at 9 AM UTC, and on demand from **Actions → Deps Update Sweep → Run workflow**. It is ported from `ledewire/api`'s gem update sweep. `demo-buyer-site` and `demo-producer-site` run the npm version of it.
+
+| Behaviour              | Detail                                                                                                                                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Scope**              | `pnpm update -r --no-save --lockfile-only` against `main`: newer versions within the ranges already in each `package.json`. No `package.json` is changed, so a major upgrade stays a manual issue                |
+| **Lockfile unchanged** | The run succeeds and opens nothing                                                                                                                                                                               |
+| **Lockfile changed**   | Commits `pnpm-lock.yaml` and a patch changeset (`.changeset/deps-update-sweep.md`) for `@ledewire/node`, `@ledewire/browser` and `@ledewire/x402-client`, and opens a PR against `main`                          |
+| **Branch**             | `automated/deps-update-sweep`, reset from `main` and force-pushed each run, so at most one sweep PR is open and its diff is always current                                                                       |
+| **PR body**            | A table of each direct dependency's old → new version across the workspace, the transitive changes in a collapsed section, and `pnpm audit` output, so a reviewer can tell a security fix from routine freshness |
+| **Merging**            | Never automatic. Once merged, the changeset joins the "Version Packages" PR like any other                                                                                                                       |
+
+Every dependency is a devDependency, but a build-tooling bump (tsup, vite) can change what ships in `dist`, which is why each sweep carries a patch changeset. Its fixed file name means a sweep merged while an earlier one is still unreleased adds no second changelog entry.
+
+The PR body is built by `scripts/deps-sweep-report.ts`, tested in `scripts/deps-sweep-report.test.ts` (`pnpm test:scripts`, which CI runs). The same script serves the two demo sites, which read `package-lock.json` instead. The workflow itself can't be exercised from a pull request — `schedule` and `workflow_dispatch` only fire from the default branch — so the script is the part that is verifiable before merge.
+
+`--lockfile-only` means the sweep never installs what it updates: no newly published package's install script runs on the runner. The one install it does is of `main`'s own reviewed lockfile, with `--ignore-scripts`, so Prettier can format the new lockfile as the root `postinstall` would. The write credential is minted only after all of that, and the checkout persists no credentials. Keep that ordering if you edit the workflow.
+
+Dependabot still opens grouped **GitHub Actions** updates against `main` (`.github/dependabot.yml`). Dependabot _alerts_ are a repository setting and are unaffected by that file.
+
+### One-time setup (human-only)
+
+The sweep pushes and opens its PR as the org's `ledewire-gem-sweep` GitHub App, not `GITHUB_TOKEN`. That isn't optional: a PR opened with `GITHUB_TOKEN` triggers no `pull_request` runs, and with nothing auto-merging, CI is the whole review signal. Until both steps are done, the workflow is present but cannot run.
+
+1. **Install the App on this repo.** GitHub → **ledewire** org settings → **GitHub Apps** → `ledewire-gem-sweep` → **Configure** → **Repository access** → add `ledewire-js-sdk`. Its permissions (Contents and Pull requests, read and write) are already right.
+2. **Give this repo the org secrets.** Org settings → **Secrets and variables → Actions**: `DEPS_SWEEP_APP_ID` (the App's ID) and `DEPS_SWEEP_APP_PRIVATE_KEY` (the full `.pem`, `BEGIN`/`END` lines included), each with repository access including `ledewire-js-sdk`. They are shared with `demo-buyer-site` and `demo-producer-site`; create them once.
+3. **Verify:** run the workflow by hand. With dependencies current it opens nothing. Otherwise it opens a PR against `main` that carries the **Build, Lint, Type-check, Test** and **Require changeset** checks. If they are missing, the App token isn't being used — recheck step 2.
+
 ## Releases
 
 Releases are fully automated via [Changesets](https://github.com/changesets/changesets).

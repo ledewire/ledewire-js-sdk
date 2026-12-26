@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # npm (pnpm) updates are handled by .github/workflows/deps-update-sweep.yml, which
+  # runs a single `pnpm update` sweep weekly instead of opening per-package PRs.
+  # Dependabot *alerts* are a repository setting and are unaffected by this
+  # file — vulnerability detection also stays covered by `pnpm audit` in CI.
+  - package-ecosystem: github-actions
+    directory: '/'
+    target-branch: main
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      github-actions:
+        patterns:
+          - '*'

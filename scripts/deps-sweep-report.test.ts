@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest'
+import { sweepReport } from './deps-sweep-report'
+
+type NpmPackages = Record<string, { version?: string; name?: string; link?: boolean }>
+
+/** A package-lock.json (lockfileVersion 3) whose root depends on `direct`. */
+function npmLock(direct: Record<string, string>, packages: NpmPackages): string {
+  return JSON.stringify({
+    name: 'site',
+    lockfileVersion: 3,
+    packages: {
+      '': { name: 'site', dependencies: direct },
+      ...packages,
+    },
+  })
+}
+
+describe('sweepReport on package-lock.json', () => {
+  it('lists a direct dependency whose version moved, and nothing that stayed put', () => {
+    const before = npmLock(
+      { next: '^16.4.6', react: '^19.3.1' },
+      { 'node_modules/next': { version: '16.4.6' }, 'node_modules/react': { version: '19.3.1' } },
+    )
+    const after = npmLock(
+      { next: '^16.4.6', react: '^19.3.1' },
+      { 'node_modules/next': { version: '16.4.8' }, 'node_modules/react': { version: '19.3.1' } },
+    )
+
+    const report = sweepReport(before, after)
+
+    expect(report).toContain('| next | 16.4.6 | 16.4.8 |')
+    expect(report).not.toContain('react')
+  })
+
+  it('marks a package only after the sweep with — and one only before it as removed', () => {
+    const before = npmLock({ old: '^1.0.0' }, { 'node_modules/old': { version: '1.0.0' } })
+    const after = npmLock({ fresh: '^2.0.0' }, { 'node_modules/fresh': { version: '2.0.0' } })
+
+    const report = sweepReport(before, after)
+
+    expect(report).toContain('| fresh | — | 2.0.0 |')
+    expect(report).toContain('| old | 1.0.0 | removed |')
+  })
+
+  it('puts transitive changes in a <details> block, outside the direct table', () => {
+    const before = npmLock(
+      { next: '^16.4.6' },
+      {
+        'node_modules/next': { version: '16.4.6' },
+        'node_modules/postcss': { version: '8.5.33' },
+      },
+    )
+    const after = npmLock(
+      { next: '^16.4.6' },
+      {
+        'node_modules/next': { version: '16.4.8' },
+        'node_modules/postcss': { version: '8.5.34' },
+      },
+    )
+
+    const report = sweepReport(before, after)
+    const [direct, transitive] = report.split('<details>')
+
+    expect(direct).toContain('| next | 16.4.6 | 16.4.8 |')
+    expect(direct).not.toContain('postcss')
+    expect(transitive).toContain('<summary>1 transitive package changed</summary>')
+    expect(transitive).toContain('| postcss | 8.5.33 | 8.5.34 |')
+    expect(transitive).toContain('</details>')
+  })
+
+  it('collects every nested copy of a package, and names an aliased one by its real name', () => {
+    const before = npmLock(
+      {},
+      {
+        'node_modules/semver': { version: '7.7.1' },
+        'node_modules/a/node_modules/semver': { version: '6.3.0' },
+        'node_modules/string-width-cjs': { name: 'string-width', version: '4.2.3' },
+      },
+    )
+    const after = npmLock(
+      {},
+      {
+        'node_modules/semver': { version: '7.7.2' },
+        'node_modules/a/node_modules/semver': { version: '6.3.1' },
+        'node_modules/string-width-cjs': { name: 'string-width', version: '4.2.3' },
+      },
+    )
+
+    expect(sweepReport(before, after)).toContain('| semver | 6.3.0, 7.7.1 | 6.3.1, 7.7.2 |')
+  })
+
+  it('says so when no direct dependency moved, and leaves out an empty <details>', () => {
+    const lock = npmLock({ next: '^16.4.6' }, { 'node_modules/next': { version: '16.4.6' } })
+
+    const report = sweepReport(lock, lock)
+
+    expect(report).toContain('No direct dependency changed.')
+    expect(report).not.toContain('<details>')
+  })
+
+  it('reads devDependencies and optionalDependencies as direct too', () => {
+    const lock = (v: string) =>
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          '': { devDependencies: { vitest: '^5.1.2' }, optionalDependencies: { fsevents: '^2' } },
+          'node_modules/vitest': { version: v },
+          'node_modules/fsevents': { version: v },
+        },
+      })
+
+    const [direct] = sweepReport(lock('5.1.2'), lock('5.1.3')).split('<details>')
+
+    expect(direct).toContain('| vitest | 5.1.2 | 5.1.3 |')
+    expect(direct).toContain('| fsevents | 5.1.2 | 5.1.3 |')
+  })
+})
+
+/** A pnpm-lock.yaml (lockfileVersion 9.0), laid out as pnpm and Prettier write it. */
+function pnpmLock(importers: string, packages: string[]): string {
+  return [
+    "lockfileVersion: '9.0'",
+    '',
+    'settings:',
+    '  autoInstallPeers: true',
+    '',
+    'importers:',
+    importers,
+    '',
+    'packages:',
+    ...packages.flatMap((key) => [
+      `  ${key}:`,
+      '    resolution:',
+      '      {',
+      '        integrity: sha512-abc==,',
+      '      }',
+      '',
+    ]),
+    'snapshots:',
+    '',
+    "  'vitest@5.1.2(@types/node@20.0.0)':",
+    '    dependencies:',
+    '      tinyexec: 1.0.0',
+    '',
+  ].join('\n')
+}
+
+describe('sweepReport on pnpm-lock.yaml', () => {
+  const importers = (vitest: string, tsup: string) =>
+    [
+      '  .:',
+      '    devDependencies:',
+      "      '@changesets/cli':",
+      '        specifier: ^2.30.0',
+      '        version: 2.31.1(@types/node@20.19.43)',
+      '  packages/node:',
+      '    devDependencies:',
+      "      '@ledewire/core':",
+      '        specifier: workspace:*',
+      '        version: link:../core',
+      '      tsup:',
+      '        specifier: ^8.5.1',
+      `        version: ${tsup}`,
+      '      vitest:',
+      '        specifier: ^4.1.12',
+      `        version: ${vitest}(@types/node@20.19.43)(jsdom@26.1.0)`,
+    ].join('\n')
+
+  it('reads direct dependencies from every importer, without peer suffixes or workspace links', () => {
+    const before = pnpmLock(importers('4.1.12', '8.5.1'), [
+      "'@changesets/cli@2.31.1'",
+      'tsup@8.5.1',
+      'vitest@4.1.12',
+    ])
+    const after = pnpmLock(importers('4.1.13', '8.5.1'), [
+      "'@changesets/cli@2.31.1'",
+      'tsup@8.5.1',
+      'vitest@4.1.13',
+    ])
+
+    const report = sweepReport(before, after)
+
+    expect(report).toContain('| vitest | 4.1.12 | 4.1.13 |')
+    expect(report).not.toContain('tsup')
+    expect(report).not.toContain('@changesets/cli')
+    expect(report).not.toContain('@ledewire/core')
+  })
+
+  it('reads transitive packages from the packages section, scoped names included', () => {
+    const before = pnpmLock(importers('4.1.12', '8.5.1'), [
+      'vitest@4.1.12',
+      'tsup@8.5.1',
+      "'@rollup/rollup-linux-x64-gnu@4.64.12'",
+      'esbuild@0.28.1',
+    ])
+    const after = pnpmLock(importers('4.1.12', '8.5.1'), [
+      'vitest@4.1.12',
+      'tsup@8.5.1',
+      "'@rollup/rollup-linux-x64-gnu@4.65.0'",
+      'esbuild@0.28.1',
+    ])
+
+    const [direct, transitive] = sweepReport(before, after).split('<details>')
+
+    expect(direct).toContain('No direct dependency changed.')
+    expect(transitive).toContain('| @rollup/rollup-linux-x64-gnu | 4.64.12 | 4.65.0 |')
+    expect(transitive).not.toContain('esbuild')
+  })
+})
