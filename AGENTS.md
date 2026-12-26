@@ -75,6 +75,20 @@ packages/x402-client/src/
 See `.github/AGENTS.md` for the full client namespace map, critical patterns,
 and test conventions.
 
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for `ledewire/ledewire-js-sdk`, via `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one root `GLOSSARY.md` and `docs/adr/`, created on first use. See `docs/agents/domain.md`.
+
 <!-- BEGIN AGENT KANBAN — DO NOT EDIT THIS SECTION -->
 
 ## Agent Kanban
