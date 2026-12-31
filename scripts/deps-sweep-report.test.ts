@@ -235,4 +235,56 @@ describe('sweepReport on pnpm-lock.yaml', () => {
     expect(transitive).toContain('| @rollup/rollup-linux-x64-gnu | 4.64.12 | 4.65.0 |')
     expect(transitive).not.toContain('esbuild')
   })
+
+  /** One importer with a single devDependency, `version` exactly as the lockfile writes it. */
+  const importer = (dep: string, version: string) =>
+    [
+      '  .:',
+      '    devDependencies:',
+      `      ${dep}:`,
+      '        specifier: ^1.0.0',
+      `        version: ${version}`,
+    ].join('\n')
+
+  it('marks a package only after the sweep with — and one only before it as removed', () => {
+    const before = pnpmLock(importer('old', '1.0.0'), ['old@1.0.0', 'gone@3.0.0'])
+    const after = pnpmLock(importer('fresh', '2.0.0'), ['fresh@2.0.0', 'new@4.0.0'])
+
+    const [direct, transitive] = sweepReport(before, after).split('<details>')
+
+    expect(direct).toContain('| fresh | — | 2.0.0 |')
+    expect(direct).toContain('| old | 1.0.0 | removed |')
+    expect(transitive).toContain('| new | — | 4.0.0 |')
+    expect(transitive).toContain('| gone | 3.0.0 | removed |')
+  })
+
+  it('names a direct alias by the package it installs, and lists it only once', () => {
+    const lock = (v: string) =>
+      pnpmLock(importer('string-width-cjs', `string-width@${v}`), [`string-width@${v}`])
+
+    const report = sweepReport(lock('4.2.3'), lock('4.2.4'))
+
+    expect(report).toContain('| string-width | 4.2.3 | 4.2.4 |')
+    expect(report).not.toContain('string-width-cjs')
+    expect(report).not.toContain('<details>')
+  })
+
+  it('reads an alias of a scoped package, quoted and with a peer suffix', () => {
+    const lock = (v: string) =>
+      pnpmLock(importer('core', `'@babel/core@${v}(supports-color@8.1.1)'`), [`'@babel/core@${v}'`])
+
+    const report = sweepReport(lock('7.29.0'), lock('7.29.1'))
+
+    expect(report).toContain('| @babel/core | 7.29.0 | 7.29.1 |')
+    expect(report).not.toContain('<details>')
+  })
+
+  it('does not call a version added or removed when it only stopped or started being direct', () => {
+    const older = pnpmLock(importer('semver', '6.3.1'), ['semver@6.3.1', 'semver@7.7.2'])
+    const newer = pnpmLock(importer('semver', '7.7.2'), ['semver@6.3.1', 'semver@7.7.2'])
+
+    expect(sweepReport(older, newer)).toContain('| semver | 6.3.1 | 7.7.2 |')
+    expect(sweepReport(older, newer)).not.toContain('<details>')
+    expect(sweepReport(newer, older)).not.toContain('<details>')
+  })
 })

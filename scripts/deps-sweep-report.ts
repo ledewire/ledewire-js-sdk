@@ -27,12 +27,19 @@ interface Resolved {
 const ABSENT = '—'
 const REMOVED = 'removed'
 
+/**
+ * Renders what a sweep changed as markdown: a table of direct dependencies, then
+ * the transitive ones in a `<details>` block.
+ *
+ * @param before - The lockfile's text before the update.
+ * @param after - The lockfile's text after it, in the same format.
+ */
 export function sweepReport(before: string, after: string): string {
   const from = resolveLockfile(before)
   const to = resolveLockfile(after)
 
   const direct = changes(from.direct, to.direct)
-  const transitive = changes(indirect(from), indirect(to))
+  const transitive = changes(indirect(from, to), indirect(to, from))
 
   const out = [direct.length > 0 ? table(direct) : 'No direct dependency changed.']
 
@@ -54,11 +61,15 @@ export function sweepReport(before: string, after: string): string {
 
 // The copies the project doesn't depend on itself: every package outside
 // `direct`, and any other version of one inside it (a nested `next` under a
-// plugin, say), so a change to such a copy is reported as transitive.
-function indirect({ direct, all }: Resolved): Versions {
+// plugin, say), so a change to such a copy is reported as transitive. A version
+// that is direct on the other side of the sweep is left out too: it was in the
+// tree both times, so it was neither added nor removed.
+function indirect({ direct, all }: Resolved, other: Resolved): Versions {
   const out: Versions = new Map()
   for (const [name, versions] of all) {
-    for (const v of versions) if (!direct.get(name)?.has(v)) add(out, name, v)
+    for (const v of versions) {
+      if (!direct.get(name)?.has(v) && !other.direct.get(name)?.has(v)) add(out, name, v)
+    }
   }
   return out
 }
@@ -142,26 +153,32 @@ function resolvePnpm(lockfile: string): Resolved {
   let dep: string | undefined
 
   for (const line of lockfile.split('\n')) {
-    const top = /^(\S[^:]*):/.exec(line)
+    const top = /^(\S[^:]*):/.exec(line)?.[1]
     if (top) {
-      section = top[1]
+      section = top
       continue
     }
 
     if (section === 'importers') {
-      const depKey = /^ {6}(\S.*):$/.exec(line)
+      const depKey = /^ {6}(\S.*):$/.exec(line)?.[1]
       if (depKey) {
-        dep = unquote(depKey[1])
+        dep = unquote(depKey)
         continue
       }
-      const version = /^ {8}version: (\S+)/.exec(line)
-      if (version && dep && !version[1].startsWith('link:')) add(direct, dep, bare(version[1]))
+      const version = /^ {8}version: (\S+)/.exec(line)?.[1]
+      if (version && dep && !version.startsWith('link:')) {
+        const resolved = bare(unquote(version))
+        // An alias (`x: npm:y@^1`) resolves to `y@1.2.3` rather than a bare version.
+        // Keyed by y, as in `all`, so it isn't also counted as transitive.
+        const alias = /^((?:@[^/@]+\/)?[^/@:]+)@(\d.*)$/.exec(resolved)
+        add(direct, alias?.[1] ?? dep, alias?.[2] ?? resolved)
+      }
       // An importer or a dependency group ends the dependency above it.
       if (/^ {2,4}\S/.test(line)) dep = undefined
     } else if (section === 'packages') {
-      const key = /^ {2}(\S.*):$/.exec(line)
+      const key = /^ {2}(\S.*):$/.exec(line)?.[1]
       if (!key) continue
-      const spec = bare(unquote(key[1]))
+      const spec = bare(unquote(key))
       const at = spec.indexOf('@', 1) // past a scope's leading @
       if (at > 0) add(all, spec.slice(0, at), spec.slice(at + 1))
     }
