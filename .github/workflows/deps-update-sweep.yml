@@ -35,16 +35,16 @@ jobs:
       # Checked out with the default read-only GITHUB_TOKEN, and with
       # persist-credentials off so no credential is written to .git/config.
       - name: Checkout main
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ env.BASE_BRANCH }}
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       # Node 24, not CI's 20: the report script is TypeScript run directly by
       # Node, which strips types by default from 22.18 on.
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
