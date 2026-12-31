@@ -146,6 +146,7 @@ bin/dexec pnpm typecheck
 bin/dexec pnpm lint
 bin/dexec pnpm build
 bin/dexec pnpm test:coverage
+bin/dexec pnpm test:scripts
 bin/dexec pnpm audit --audit-level=high
 bin/dexec pnpm publint packages/node
 bin/dexec pnpm publint packages/browser
