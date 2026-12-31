@@ -287,4 +287,52 @@ describe('sweepReport on pnpm-lock.yaml', () => {
     expect(sweepReport(older, newer)).not.toContain('<details>')
     expect(sweepReport(newer, older)).not.toContain('<details>')
   })
+
+  it('shows both versions when a transitive copy moves to or from a direct one', () => {
+    const lock = (direct: string, transitive: string) =>
+      pnpmLock(importer('semver', direct), [`semver@${direct}`, `semver@${transitive}`])
+
+    const onto = sweepReport(lock('2.0.0', '1.0.0'), lock('3.0.0', '2.0.0'))
+    const off = sweepReport(lock('1.0.0', '2.0.0'), lock('2.0.0', '3.0.0'))
+
+    expect(onto.split('<details>')[1]).toContain('| semver | 1.0.0 | 2.0.0 |')
+    expect(off.split('<details>')[1]).toContain('| semver | 2.0.0 | 3.0.0 |')
+  })
+
+  it('leaves out a transitive copy that is only a direct version left behind', () => {
+    const before = pnpmLock(importer('semver', '1.0.0'), ['semver@1.0.0', 'semver@5.0.0'])
+    const after = pnpmLock(importer('semver', '2.0.0'), [
+      'semver@1.0.0',
+      'semver@2.0.0',
+      'semver@5.0.0',
+    ])
+
+    expect(sweepReport(before, after)).toContain('| semver | 1.0.0 | 2.0.0 |')
+    expect(sweepReport(before, after)).not.toContain('<details>')
+    expect(sweepReport(after, before)).not.toContain('<details>')
+  })
+
+  it.each([
+    ['git', 'pkg@git+ssh://git@example.com/o/pkg.git#', 'pkg'],
+    ['tarball', "'@s/pkg@https://example.com/pkg.tgz?v=", '@s/pkg'],
+  ])('names an alias of a %s dependency by the package it installs', (_kind, spec, name) => {
+    const quote = spec.startsWith("'") ? "'" : ''
+    const lock = (rev: string) =>
+      pnpmLock(importer('x', `${spec}${rev}${quote}`), [`${spec}${rev}${quote}`])
+
+    const report = sweepReport(lock('aaa'), lock('bbb'))
+
+    expect(report).toContain(`| ${name} | `)
+    expect(report).not.toContain('| x |')
+    expect(report).not.toContain('<details>')
+  })
+
+  it('does not take the user in an unaliased git URL for an alias', () => {
+    const lock = (rev: string) =>
+      pnpmLock(importer('pkg', `git+ssh://git@example.com/o/pkg.git#${rev}`), [])
+
+    expect(sweepReport(lock('aaa'), lock('bbb'))).toContain(
+      '| pkg | git+ssh://git@example.com/o/pkg.git#aaa | git+ssh://git@example.com/o/pkg.git#bbb |',
+    )
+  })
 })

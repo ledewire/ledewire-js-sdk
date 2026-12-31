@@ -39,7 +39,7 @@ export function sweepReport(before: string, after: string): string {
   const to = resolveLockfile(after)
 
   const direct = changes(from.direct, to.direct)
-  const transitive = changes(indirect(from, to), indirect(to, from))
+  const transitive = transitiveChanges(from, to)
 
   const out = [direct.length > 0 ? table(direct) : 'No direct dependency changed.']
 
@@ -59,17 +59,29 @@ export function sweepReport(before: string, after: string): string {
   return out.join('\n')
 }
 
+// A version that only started or stopped being direct was in the tree both times,
+// so it alone doesn't earn a row. It still shows in the row of a package whose
+// other copies moved.
+function transitiveChanges(from: Resolved, to: Resolved): Change[] {
+  const moved = new Set(
+    changes(without(indirect(from), to.direct), without(indirect(to), from.direct)).map(
+      ([name]) => name,
+    ),
+  )
+  return changes(indirect(from), indirect(to)).filter(([name]) => moved.has(name))
+}
+
 // The copies the project doesn't depend on itself: every package outside
 // `direct`, and any other version of one inside it (a nested `next` under a
-// plugin, say), so a change to such a copy is reported as transitive. A version
-// that is direct on the other side of the sweep is left out too: it was in the
-// tree both times, so it was neither added nor removed.
-function indirect({ direct, all }: Resolved, other: Resolved): Versions {
+// plugin, say), so a change to such a copy is reported as transitive.
+function indirect({ direct, all }: Resolved): Versions {
+  return without(all, direct)
+}
+
+function without(versions: Versions, excluded: Versions): Versions {
   const out: Versions = new Map()
-  for (const [name, versions] of all) {
-    for (const v of versions) {
-      if (!direct.get(name)?.has(v) && !other.direct.get(name)?.has(v)) add(out, name, v)
-    }
+  for (const [name, set] of versions) {
+    for (const v of set) if (!excluded.get(name)?.has(v)) add(out, name, v)
   }
   return out
 }
@@ -168,9 +180,10 @@ function resolvePnpm(lockfile: string): Resolved {
       const version = /^ {8}version: (\S+)/.exec(line)?.[1]
       if (version && dep && !version.startsWith('link:')) {
         const resolved = bare(unquote(version))
-        // An alias (`x: npm:y@^1`) resolves to `y@1.2.3` rather than a bare version.
+        // An alias (`x: npm:y@^1`) resolves to `y@1.2.3` rather than a bare version,
+        // or to `y@<url>` for a git or tarball one.
         // Keyed by y, as in `all`, so it isn't also counted as transitive.
-        const alias = /^((?:@[^/@]+\/)?[^/@:]+)@(\d.*)$/.exec(resolved)
+        const alias = /^((?:@[^/@]+\/)?[^/@:]+)@(.+)$/.exec(resolved)
         add(direct, alias?.[1] ?? dep, alias?.[2] ?? resolved)
       }
       // An importer or a dependency group ends the dependency above it.
