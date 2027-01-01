@@ -11,26 +11,25 @@ concurrency:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# Only `publish` can publish to npm. The jobs that run dependency code (`build`, `docs`)
+# can only read the repo. They hand their output as artifacts to the jobs that can write,
+# and those install nothing.
 jobs:
-  release:
-    name: Publish packages
+  build:
+    name: Build and test
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
-      id-token: write
+      contents: read
+    outputs:
+      has-changesets: ${{ steps.changesets.outputs.present }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-          token: ${{ secrets.CHANGESETS_TOKEN || secrets.GITHUB_TOKEN }}
+          fetch-depth: 0 # `changeset version` looks up the commit that added each changeset
+          persist-credentials: false
 
       - uses: pnpm/action-setup@v6
 
-      # Publishing uses npm trusted publishing (OIDC via `id-token: write`), which
-      # needs Node >= 22.14 and npm >= 11.5.1. No npm token is stored: each package
-      # on npmjs.com trusts this workflow file. `registry-url` is deliberately unset
-      # so setup-node doesn't write a token-based .npmrc.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -39,8 +38,102 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # `changeset publish` → `pnpm publish` → the `npm` binary on PATH, so fail
-      # fast here rather than mid-publish if the bundled npm can't do OIDC.
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test
+
+      - name: Look for changesets
+        id: changesets
+        run: |
+          if [ -n "$(find .changeset -name '*.md' ! -iname README.md)" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # With changesets, the next step is the "Version Packages" PR: hand over its diff.
+      - name: Version packages
+        if: steps.changesets.outputs.present == 'true'
+        run: |
+          mkdir "$RUNNER_TEMP/release"
+          pnpm changeset version
+          git add --all
+          git diff --cached --binary > "$RUNNER_TEMP/release/version.patch"
+
+      # Without them, it is publishing: hand over the packages exactly as npm will get them.
+      - name: Pack packages
+        if: steps.changesets.outputs.present == 'false'
+        run: |
+          mkdir "$RUNNER_TEMP/release"
+          for package in packages/*/; do
+            if [ "$(jq .private "$package/package.json")" != true ]; then
+              (cd "$package" && pnpm pack --pack-destination "$RUNNER_TEMP/release")
+            fi
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+
+  version:
+    name: Open the Version Packages PR
+    needs: build
+    if: needs.build.outputs.has-changesets == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.CHANGESETS_TOKEN || secrets.GITHUB_TOKEN }}
+
+      # Outside the checkout, because changesets/action commits every file it finds there.
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      - name: Create or update the PR
+        uses: changesets/action@v1
+        with:
+          version: git apply ${{ runner.temp }}/release/version.patch
+          # Never runs while there are changesets. Setting it makes the PR body say that
+          # merging publishes; `false` fails the job if it ever did run.
+          publish: 'false'
+          title: 'chore: version packages'
+          commit: 'chore: version packages'
+        env:
+          GITHUB_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
+
+  publish:
+    name: Publish packages
+    needs: build
+    if: needs.build.outputs.has-changesets == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # tags and GitHub releases
+      id-token: write # npm trusted publishing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.CHANGESETS_TOKEN || secrets.GITHUB_TOKEN }}
+
+      # Publishing uses npm trusted publishing (OIDC via `id-token: write`), which
+      # needs Node >= 22.14 and npm >= 11.5.1. No npm token is stored: each package
+      # on npmjs.com trusts this workflow file, so renaming it breaks publishing.
+      # `registry-url` is deliberately unset so setup-node doesn't write a token-based
+      # .npmrc. No cache, so nothing another job wrote to one can reach this job.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # Fail fast here rather than mid-publish if the bundled npm can't do OIDC.
       - name: Check npm supports trusted publishing
         run: |
           NPM_VERSION=$(npm --version)
@@ -53,20 +146,17 @@ jobs:
           fi
           echo "npm $NPM_VERSION supports trusted publishing"
 
-      - name: Build
-        run: pnpm build
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
 
-      - name: Test
-        run: pnpm test
-
-      # Creates a "Version Packages" PR, or publishes if that PR was just merged
-      - name: Create Release PR or Publish
+      # Publishes what npm doesn't have yet, then tags it and creates GitHub releases
+      - name: Publish
         id: changesets
         uses: changesets/action@v1
         with:
-          publish: pnpm release
-          title: 'chore: version packages'
-          commit: 'chore: version packages'
+          publish: scripts/publish-tarballs ${{ runner.temp }}/release
         env:
           GITHUB_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
           # No NPM_TOKEN: without it, changesets/action skips writing an .npmrc
@@ -77,25 +167,26 @@ jobs:
         run: |
           VERSION=$(node -p "require('./packages/browser/package.json').version")
           TAG="@ledewire/browser@${VERSION}"
+          tar -xzf "$RUNNER_TEMP/release/ledewire-browser-${VERSION}.tgz" -C "$RUNNER_TEMP"
           # Create the release if changesets didn't (e.g. first-publish with no changeset files)
           gh release create "$TAG" --title "$TAG" --generate-notes 2>/dev/null || true
           gh release upload "$TAG" \
-            packages/browser/dist/ledewire.min.js \
-            packages/browser/dist/ledewire.min.js.map \
+            "$RUNNER_TEMP/package/dist/ledewire.min.js" \
+            "$RUNNER_TEMP/package/dist/ledewire.min.js.map" \
             --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Runs on every push to main, whether or not the release jobs succeed
   docs:
-    name: Build and deploy API docs
-    needs: release
+    name: Build API docs
     runs-on: ubuntu-latest
-    # Run on every push to main, not just on releases
-    if: always()
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -105,9 +196,30 @@ jobs:
       - run: pnpm build
       - name: Generate TypeDoc API reference
         run: pnpm run docs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: docs
+          path: docs
+          include-hidden-files: true # .nojekyll
+          if-no-files-found: error
+
+  deploy-docs:
+    name: Deploy API docs
+    needs: docs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # the deploy action authenticates with its own token input
+      - uses: actions/download-artifact@v8
+        with:
+          name: docs
+          path: site # not docs/, which the checkout already holds
       - name: Deploy docs to gh-pages
         uses: JamesIves/github-pages-deploy-action@v4
         with:
-          folder: docs
+          folder: site
           branch: gh-pages
           clean: true
