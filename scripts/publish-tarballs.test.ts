@@ -35,6 +35,17 @@ esac
 `,
   )
   chmodSync(join(root, 'stubs', 'npm'), 0o755)
+  // Stands in for GitHub: `releases` lists the tags that have a release.
+  writeFileSync(join(root, 'releases'), '')
+  writeFileSync(
+    join(root, 'stubs', 'gh'),
+    `#!/bin/sh
+[ "$1 $2" = "release view" ] || exit 2
+[ -z "\${GH_ERROR:-}" ] || { echo "$GH_ERROR" >&2; exit 1; }
+grep -qxF "$3" "${root}/releases" || { echo "release not found" >&2; exit 1; }
+`,
+  )
+  chmodSync(join(root, 'stubs', 'gh'), 0o755)
 })
 afterEach(() => {
   rmSync(root, { recursive: true, force: true })
@@ -64,6 +75,18 @@ function addPackage(
   )
   execFileSync('tar', ['-czf', `release/ledewire-${name}-${version}.tgz`, 'package'], { cwd: root })
   writeFileSync(join(root, 'registry', name), JSON.stringify(onRegistry))
+}
+
+function commit(message: string): string {
+  git('add', '--all')
+  git('commit', '--quiet', '--allow-empty', '-m', message)
+  return git('rev-parse', 'HEAD')
+}
+
+/** Tags the current commit and gives the tag a GitHub release, as a finished release has. */
+function finishRelease(tag: string): void {
+  git('tag', tag, '-m', tag)
+  writeFileSync(join(root, 'releases'), `${tag}\n`, { flag: 'a' })
 }
 
 function publish(env: Record<string, string> = {}): {
@@ -101,23 +124,26 @@ describe('publish-tarballs', () => {
     'leaves a version npm already has alone (npm view: %j)',
     (onRegistry) => {
       addPackage('node', '1.1.0', onRegistry)
+      commit('release')
+      finishRelease('@ledewire/node@1.1.0')
 
       const { status, stdout } = publish()
 
       expect(status).toBe(0)
       expect(published()).toEqual([])
-      expect(git('tag', '--list')).toBe('')
+      expect(git('tag', '--list')).toBe('@ledewire/node@1.1.0')
       expect(stdout).not.toContain('New tag:')
     },
   )
 
   it('publishes only the packages whose version is new', () => {
     addPackage('browser', '2.0.0', ['2.0.0'])
+    commit('release')
+    finishRelease('@ledewire/browser@2.0.0')
     addPackage('node', '1.1.0', ['1.0.0'])
 
-    publish()
-
-    expect(git('tag', '--list')).toBe('@ledewire/node@1.1.0')
+    expect(publish().stdout.match(/New tag: .*/g)).toEqual(['New tag: @ledewire/node@1.1.0'])
+    expect(published()).toEqual([join(root, 'release', 'ledewire-node-1.1.0.tgz')])
   })
 
   it('fails without publishing when npm cannot say what it has', () => {
@@ -143,6 +169,8 @@ describe('publish-tarballs', () => {
   // The registry caches its answers for minutes, so a push soon after a release sees old ones.
   it('accepts a version that npm view missed but npm publish finds', () => {
     addPackage('node', '1.1.0', ['1.0.0'])
+    commit('release')
+    finishRelease('@ledewire/node@1.1.0')
 
     const { status, stdout } = publish({
       REJECT: 'ledewire-node',
@@ -169,6 +197,8 @@ describe('publish-tarballs', () => {
 
   it('ignores private packages', () => {
     addPackage('node', '1.1.0', ['1.1.0'])
+    commit('release')
+    finishRelease('@ledewire/node@1.1.0')
     mkdirSync(join(root, 'repo', 'packages', 'core'))
     writeFileSync(
       join(root, 'repo', 'packages', 'core', 'package.json'),
@@ -184,5 +214,92 @@ describe('publish-tarballs', () => {
 
     expect(publish().status).not.toBe(0)
     expect(published()).toEqual([])
+  })
+})
+
+// A release can stop after its npm publish. changesets/action pushes the tag and creates
+// the release for each `New tag:` line, so these tests check that line and the local tag.
+describe('publish-tarballs, when npm has the version but the release is unfinished', () => {
+  it('tags the commit on main that set the version, from a later commit', () => {
+    addPackage('node', '1.0.0', ['1.0.0', '1.1.0'])
+    commit('previous release')
+    const main = git('branch', '--show-current')
+    git('checkout', '--quiet', '-b', 'changeset-release')
+    addPackage('node', '1.1.0', ['1.0.0', '1.1.0'])
+    commit('chore: version packages')
+    git('checkout', '--quiet', main)
+    git('merge', '--quiet', '--no-ff', '-m', 'merge', 'changeset-release')
+    const released = git('rev-parse', 'HEAD')
+    // A later change to the same file that leaves the version alone
+    const manifest = join(root, 'repo', 'packages', 'node', 'package.json')
+    writeFileSync(
+      manifest,
+      JSON.stringify({ name: '@ledewire/node', version: '1.1.0', license: 'MIT' }),
+    )
+    commit('docs: add the license')
+
+    const { status, stdout } = publish()
+
+    expect(status).toBe(0)
+    expect(published()).toEqual([])
+    expect(stdout).toContain('New tag: @ledewire/node@1.1.0\n')
+    expect(git('rev-parse', '@ledewire/node@1.1.0^{commit}')).toBe(released)
+  })
+
+  it('announces a tag that has no release, without moving the tag', () => {
+    addPackage('node', '1.1.0', ['1.1.0'])
+    commit('release')
+    git('tag', '@ledewire/node@1.1.0', '-m', '@ledewire/node@1.1.0')
+    // The tag object itself: GitHub rejects a push of a recreated one.
+    const tag = git('rev-parse', '@ledewire/node@1.1.0')
+    commit('later')
+
+    const { status, stdout } = publish()
+
+    expect(status).toBe(0)
+    expect(stdout).toContain('New tag: @ledewire/node@1.1.0\n')
+    expect(git('rev-parse', '@ledewire/node@1.1.0')).toBe(tag)
+  })
+
+  // npm's stale answer leads to a publish attempt, and only the refusal shows npm has it.
+  it('repairs a version that only the refused publish shows is on npm', () => {
+    addPackage('node', '1.1.0', ['1.0.0'])
+    commit('release')
+
+    const { status, stdout } = publish({
+      REJECT: 'ledewire-node',
+      REASON: 'You cannot publish over the previously published versions: 1.1.0.',
+    })
+
+    expect(status).toBe(0)
+    expect(stdout).toContain('New tag: @ledewire/node@1.1.0\n')
+  })
+
+  it('fails when GitHub cannot say whether the release exists, after the other packages', () => {
+    addPackage('browser', '2.0.0', ['2.0.0'])
+    addPackage('node', '1.1.0', ['1.0.0'])
+    commit('release')
+    git('tag', '@ledewire/browser@2.0.0', '-m', '@ledewire/browser@2.0.0')
+
+    const { status, stdout, stderr } = publish({ GH_ERROR: 'HTTP 503' })
+
+    expect(status).not.toBe(0)
+    expect(stderr).toContain('HTTP 503')
+    expect(stdout).not.toContain('New tag: @ledewire/browser')
+    expect(stdout).toContain('New tag: @ledewire/node@1.1.0\n')
+  })
+
+  // A shallow clone's oldest commit looks as if it set every version.
+  it('fails rather than guess the commit in a shallow clone', () => {
+    addPackage('node', '1.1.0', ['1.1.0'])
+    commit('release')
+    commit('later')
+    writeFileSync(join(root, 'repo', '.git', 'shallow'), `${git('rev-parse', 'HEAD')}\n`)
+
+    const { status, stdout } = publish()
+
+    expect(status).not.toBe(0)
+    expect(stdout).not.toContain('New tag:')
+    expect(git('tag', '--list')).toBe('')
   })
 })

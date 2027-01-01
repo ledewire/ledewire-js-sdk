@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Publishes the packages in packages/ to npm, from the tarballs in the directory given as $1.
+# For a version npm already has, finishes the release if its tag or GitHub release is missing.
+# That needs the full history and the tags, which is what `fetch-depth: 0` checks out.
 #
 # The Release workflow's publish job runs this through changesets/action. That job holds
-# npm's trusted-publishing permission, so this uses only npm, node, tar and git, never
+# npm's trusted-publishing permission, so this uses only npm, node, tar, git and gh, never
 # the repo's dependencies. The tarballs come from the build job, which does run them, so
 # names and versions come from the checkout and never from a tarball.
 set -euo pipefail
@@ -22,6 +24,39 @@ identity() {
 includes() {
   node -e 'process.exit([].concat(JSON.parse(process.argv[1])).includes(process.argv[2]) ? 0 : 1)' \
     "$1" "$2"
+}
+
+# Prints the commit on main that set the version in manifest $1 to what it is now: the oldest
+# of the latest run of commits with that version. --first-parent makes that the merge of the
+# Version Packages PR, which is the commit a normal release tags.
+version_commit() {
+  local current commit found=""
+  current="$(identity < "$1")"
+  while read -r commit; do
+    [ "$(git show "$commit:$1" | identity)" = "$current" ] || break
+    found="$commit"
+  done < <(git log --first-parent --format=%H -- "$1")
+  echo "$found"
+}
+
+# Finishes the release of tag $1, whose version (from manifest $2) npm already has. Announcing
+# a tag that exists is enough to get its release: changesets/action's push is then a no-op.
+finish_release() {
+  local view
+  if git rev-parse --quiet --verify "refs/tags/$1" > /dev/null; then
+    if view="$(gh release view "$1" 2>&1)"; then
+      return 0
+    elif [ "$view" != "release not found" ]; then
+      echo "ERROR: can't tell whether $1 has a GitHub release: $view" >&2
+      return 1
+    fi
+  elif [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+    echo "ERROR: $1 has no tag, and finding its commit needs the full git history" >&2
+    return 1
+  else
+    git tag "$1" "$(version_commit "$2")" -m "$1" || return 1
+  fi
+  echo "New tag: $1"
 }
 
 # A package that fails doesn't stop the others, as with `changeset publish`.
@@ -44,13 +79,18 @@ for manifest in packages/*/package.json; do
   fi
   if includes "$versions" "$version"; then
     echo "$name@$version is already on npm"
+    finish_release "$name@$version" "$manifest" || failed=1
     continue
   fi
   # Its output goes to stderr, because changesets/action reads stdout.
   if ! output="$(npm publish "$tarball" --access public "${safe[@]}" 2>&1)"; then
     echo "$output" >&2
     # npm caches its answer to `npm view` for minutes, so it can miss a recent release.
-    grep -qi 'cannot publish over' <<< "$output" || failed=1
+    if grep -qi 'cannot publish over' <<< "$output"; then
+      finish_release "$name@$version" "$manifest" || failed=1
+    else
+      failed=1
+    fi
     continue
   fi
   echo "$output" >&2

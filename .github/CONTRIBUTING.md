@@ -120,6 +120,9 @@ Release workflow publishes to npm + GitHub Release + API docs
 3. **To release** — review and merge the "Version Packages" PR. The Release workflow
    then publishes to npm, attaches the CDN bundle to the GitHub Release, and deploys the API docs.
    The npm publish only happens at this step — merging your feature PR alone does not publish.
+   If a release stops after the npm publish, re-run the workflow. That creates whatever tag,
+   GitHub release or CDN bundle is missing. So does any later push to `main`, unless changesets
+   are pending, because nothing publishes until they are released.
 
 ### Editing the Release workflow
 
