@@ -33,6 +33,7 @@ const KINDS = {
   'shellcheck-disable': { directive: /#\s*shellcheck\s(?:.*\s)?disable=/g, covers: isShell },
 } satisfies Record<string, Kind>
 
+/** A kind of directive that has a Ceiling; also the name of its file in `ceilings/`. */
 export type RatchetKind = keyof typeof KINDS
 
 // Docs only mention directives (docs/api is generated), and this script and its test
