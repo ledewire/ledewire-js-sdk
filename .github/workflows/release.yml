@@ -12,8 +12,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 # Only `publish` can publish to npm. The jobs that run dependency code (`build`, `docs`)
-# can only read the repo. They hand their output as artifacts to the jobs that can write,
-# and those install nothing.
+# can only read the repo. They hand their output as artifacts to the jobs that can write.
+# Those install nothing, and treat the artifacts as untrusted: dependency code made them.
 jobs:
   build:
     name: Build and test
@@ -44,6 +44,7 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # Prerelease mode (.changeset/pre.json) would need more here: it keeps used changesets.
       - name: Look for changesets
         id: changesets
         run: |
@@ -90,6 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # Persisted, because changesets/action pushes with it
           token: ${{ secrets.CHANGESETS_TOKEN || secrets.GITHUB_TOKEN }}
 
       # Outside the checkout, because changesets/action commits every file it finds there.
@@ -101,7 +103,7 @@ jobs:
       - name: Create or update the PR
         uses: changesets/action@v1
         with:
-          version: git apply ${{ runner.temp }}/release/version.patch
+          version: scripts/apply-version-patch ${{ runner.temp }}/release/version.patch
           # Never runs while there are changesets. Setting it makes the PR body say that
           # merging publishes; `false` fails the job if it ever did run.
           publish: 'false'
@@ -121,6 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # Persisted, because changesets/action pushes with it
           token: ${{ secrets.CHANGESETS_TOKEN || secrets.GITHUB_TOKEN }}
 
       # Publishing uses npm trusted publishing (OIDC via `id-token: write`), which
@@ -167,12 +170,18 @@ jobs:
         run: |
           VERSION=$(node -p "require('./packages/browser/package.json').version")
           TAG="@ledewire/browser@${VERSION}"
-          tar -xzf "$RUNNER_TEMP/release/ledewire-browser-${VERSION}.tgz" -C "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/cdn"
+          for file in ledewire.min.js ledewire.min.js.map; do
+            # -O writes contents only, so a link in the tarball can't upload another file
+            tar -xzOf "$RUNNER_TEMP/release/ledewire-browser-${VERSION}.tgz" "package/dist/$file" \
+              > "$RUNNER_TEMP/cdn/$file"
+            test -s "$RUNNER_TEMP/cdn/$file"
+          done
           # Create the release if changesets didn't (e.g. first-publish with no changeset files)
           gh release create "$TAG" --title "$TAG" --generate-notes 2>/dev/null || true
           gh release upload "$TAG" \
-            "$RUNNER_TEMP/package/dist/ledewire.min.js" \
-            "$RUNNER_TEMP/package/dist/ledewire.min.js.map" \
+            "$RUNNER_TEMP/cdn/ledewire.min.js" \
+            "$RUNNER_TEMP/cdn/ledewire.min.js.map" \
             --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

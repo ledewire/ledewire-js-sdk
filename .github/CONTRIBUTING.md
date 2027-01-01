@@ -121,6 +121,14 @@ Release workflow publishes to npm + GitHub Release + API docs
    then publishes to npm, attaches the CDN bundle to the GitHub Release, and deploys the API docs.
    The npm publish only happens at this step — merging your feature PR alone does not publish.
 
+### Editing the Release workflow
+
+The jobs that install dependencies, `build` and `docs`, can only read the repo and hold no secrets.
+They pass artifacts to the jobs that write or publish, which install nothing and treat those
+artifacts as untrusted. Keep that split if you edit the workflow: a compromised dependency
+shouldn't be able to reach a token. Don't rename `release.yml` either, because npm trusts that
+file name to publish.
+
 > **No changeset needed** for PRs that only touch docs, CI config, or tests.
 > Add the `skip-changeset` label to the PR — the changeset check will be bypassed.
 

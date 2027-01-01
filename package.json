@@ -17,7 +17,6 @@
     "docs": "typedoc --options ./typedoc.json",
     "changeset": "changeset",
     "version": "changeset version",
-    "release": "turbo run build && changeset publish",
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md,yaml,yml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,json,md,yaml,yml}\"",
     "lint-staged": "lint-staged --concurrent false",
