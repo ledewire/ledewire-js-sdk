@@ -123,6 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0 # publish-tarballs looks up tags, and the commit that set a version
           # Persisted, because changesets/action pushes with it
           token: ${{ secrets.CHANGESETS_TOKEN || secrets.GITHUB_TOKEN }}
 
@@ -154,7 +155,8 @@ jobs:
           name: release
           path: ${{ runner.temp }}/release
 
-      # Publishes what npm doesn't have yet, then tags it and creates GitHub releases
+      # Publishes what npm doesn't have yet, then tags it and creates GitHub releases. Also
+      # creates a tag or release that an earlier run published to npm but didn't get to.
       - name: Publish
         id: changesets
         uses: changesets/action@v1
