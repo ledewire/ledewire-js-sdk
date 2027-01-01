@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Publishes packed packages to npm: every .tgz in the directory given as $1.
+#
+# The Release workflow's publish job runs this through changesets/action. That job holds
+# npm's trusted-publishing permission, so this uses only npm, node, tar and git, never
+# the repo's dependencies. The tarballs come from the build job.
+set -euo pipefail
+
+dir="$(cd "$1" && pwd)" # absolute, so npm can't read the path as a package name
+
+field() {
+  tar -xzOf "$1" package/package.json |
+    node -p 'JSON.parse(fs.readFileSync(0, "utf8"))[process.argv[1]]' "$2"
+}
+
+# True when npm already has version $2 of package $1. A failed lookup aborts the run.
+on_npm() {
+  local versions
+  versions="$(npm view "$1" versions --json)" || exit 1
+  node -e 'process.exit([].concat(JSON.parse(process.argv[1])).includes(process.argv[2]) ? 0 : 1)' \
+    "$versions" "$2"
+}
+
+shopt -s nullglob
+tarballs=("$dir"/*.tgz)
+if [ "${#tarballs[@]}" -eq 0 ]; then
+  echo "ERROR: no tarballs in $dir" >&2
+  exit 1
+fi
+
+for tarball in "${tarballs[@]}"; do
+  name="$(field "$tarball" name)"
+  version="$(field "$tarball" version)"
+  if on_npm "$name" "$version"; then
+    echo "$name@$version is already on npm"
+    continue
+  fi
+  npm publish "$tarball" --access public --ignore-scripts
+  git tag "$name@$version" -m "$name@$version"
+  # changesets/action pushes the tag and creates the GitHub release for each of these lines.
+  echo "New tag: $name@$version"
+done

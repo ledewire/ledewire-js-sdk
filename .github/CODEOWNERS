@@ -17,4 +17,7 @@
 /scripts/check-generated      @jvanderhoof @jason-ledewire
 /scripts/count-ratchet.ts     @jvanderhoof @jason-ledewire
 
+# Runs in the job that can publish to npm
+/scripts/publish-tarballs     @jvanderhoof @jason-ledewire
+
 /.github/CODEOWNERS           @jvanderhoof @jason-ledewire
