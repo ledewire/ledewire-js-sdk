@@ -1,0 +1,20 @@
+# The files that define the Gates and hold their limits. Changing one needs a
+# codeowner's approval; everything else needs only the normal single approval.
+
+# Coverage Floors and exclusions, and the count Ratchets' Ceilings
+/packages/*/vitest.config.ts  @jvanderhoof @jason-ledewire
+/ceilings/                    @jvanderhoof @jason-ledewire
+
+# Dependency overrides, accepted security findings and recorded Exceptions
+/package.json                 @jvanderhoof @jason-ledewire
+/.gitleaksignore              @jvanderhoof @jason-ledewire
+/AGENTS.md                    @jvanderhoof @jason-ledewire
+
+# The Gates
+/.github/workflows/           @jvanderhoof @jason-ledewire
+/Makefile                     @jvanderhoof @jason-ledewire
+/scripts/check-changeset      @jvanderhoof @jason-ledewire
+/scripts/check-generated      @jvanderhoof @jason-ledewire
+/scripts/count-ratchet.ts     @jvanderhoof @jason-ledewire
+
+/.github/CODEOWNERS           @jvanderhoof @jason-ledewire
