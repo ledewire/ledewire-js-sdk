@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# The pre-commit hook: Prettier and ESLint on staged files (lint-staged), then a
+# gitleaks scan of the staged changes. simple-git-hooks runs it (root package.json).
+#
+# Each tool comes from the host if it is there, otherwise from this worktree's
+# container. A tool that neither has, or a stopped container, warns and skips: the hook
+# is fast feedback, and CI is the Gate. Only a check that ran and failed blocks.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+skip() { echo "pre-commit: skipped $1: $2" >&2; }
+
+container_running() { bin/dexec true >/dev/null 2>&1 </dev/null; }
+
+# bin/dexec forwards no environment, but `git commit -a` and `git commit <path>` stage
+# into a temporary index that only GIT_INDEX_FILE names. Made relative to the repo root,
+# because the primary checkout is mounted at another path.
+in_container() {
+  bin/dexec env ${GIT_INDEX_FILE:+"GIT_INDEX_FILE=${GIT_INDEX_FILE#"$PWD"/}"} "$@"
+}
+
+if [ ! -x node_modules/.bin/lint-staged ]; then
+  skip "Prettier and ESLint" "dependencies are not installed (make setup)."
+elif command -v pnpm >/dev/null 2>&1; then
+  pnpm lint-staged
+elif container_running; then
+  in_container pnpm lint-staged
+else
+  skip "Prettier and ESLint" "no pnpm on this host, and the container is not running."
+fi
+
+scan=(gitleaks git --pre-commit --staged --redact --verbose --no-banner)
+# `git --help` rather than `command -v`: gitleaks before 8.19 has no `git` command.
+if gitleaks git --help >/dev/null 2>&1; then
+  "${scan[@]}"
+elif container_running && bin/dexec gitleaks version >/dev/null 2>&1 </dev/null; then
+  in_container "${scan[@]}"
+else
+  skip "the gitleaks secret scan" "no gitleaks on this host or in a running container."
+fi

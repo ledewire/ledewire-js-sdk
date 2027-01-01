@@ -20,15 +20,17 @@
     "release": "turbo run build && changeset publish",
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md,yaml,yml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,json,md,yaml,yml}\"",
+    "lint-staged": "lint-staged --concurrent false",
     "postinstall": "prettier --write pnpm-lock.yaml",
     "prepare": "simple-git-hooks"
   },
   "simple-git-hooks": {
-    "pre-commit": "if command -v pnpm >/dev/null 2>&1; then pnpm lint-staged; else bin/dexec pnpm lint-staged; fi"
+    "pre-commit": "if [ -x bin/pre-commit ]; then bin/pre-commit; else echo 'pre-commit: skipped: this checkout has no bin/pre-commit' >&2; fi"
   },
   "lint-staged": {
     "*.{ts,tsx,js,json,md,yaml,yml}": "prettier --write",
-    "pnpm-lock.yaml": "prettier --write"
+    "pnpm-lock.yaml": "prettier --write",
+    "packages/*/src/**/*.ts": "eslint --fix --no-warn-ignored"
   },
   "devDependencies": {
     "@changesets/cli": "^2.30.0",

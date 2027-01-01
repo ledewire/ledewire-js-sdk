@@ -9,6 +9,20 @@ RUN corepack enable \
  && corepack prepare pnpm@9.15.0 --activate \
  && chmod -R a+rX "$COREPACK_HOME"
 
+# gitleaks, for the pre-commit hook on a host that has none (see bin/pre-commit).
+# To upgrade, take both checksums from the release's checksums.txt.
+ARG GITLEAKS_VERSION=8.30.1
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) arch=x64; sha=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;; \
+      arm64) arch=arm64; sha=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 ;; \
+      *) echo "no pinned gitleaks for this architecture" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${arch}.tar.gz"; \
+    echo "${sha}  /tmp/gitleaks.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin --no-same-owner gitleaks; \
+    rm /tmp/gitleaks.tar.gz
+
 USER node
 ENV npm_config_store_dir=/home/node/.pnpm-store
 

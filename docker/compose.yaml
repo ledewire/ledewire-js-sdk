@@ -7,9 +7,9 @@ name: ${COMPOSE_PROJECT_NAME:-ledewire-js-sdk}
 # The worktree is mounted at its host path (WORKSPACE_DIR) rather than a fixed
 # /workspace, alongside the repo's shared .git dir (GIT_COMMON_DIR), because a
 # linked worktree's `.git` is a file naming that directory by absolute host path.
-# Mirroring both paths is what lets git — and so lint-staged in the pre-commit
-# hook — run inside the container. bin/worktree writes both into .env; the
-# primary checkout falls back to /workspace, where .git is an ordinary directory.
+# Mirroring both paths is what lets git — and so lint-staged and gitleaks in the
+# pre-commit hook — run inside the container. bin/worktree writes both into .env;
+# the primary checkout falls back to /workspace, where .git is an ordinary directory.
 services:
   sdk:
     build:
