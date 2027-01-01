@@ -40,7 +40,7 @@ describe('createMockClient', () => {
     const mock = createMockClient(vi.fn)
     const publicPaths = methodPaths(createClient()).filter((path) => !PRIVATE_METHODS.has(path))
     const missing = publicPaths.filter((path) => {
-      const value: unknown = path
+      const value = path
         .split('.')
         .reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], mock)
       return typeof value !== 'function'

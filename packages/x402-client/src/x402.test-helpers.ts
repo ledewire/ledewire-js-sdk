@@ -85,7 +85,7 @@ export function refusalBody(code: LedewireRefusalCode): {
 
 /** Decodes a `PAYMENT-SIGNATURE` header. */
 export function decodeSignature(header: string): LedewirePaymentPayload {
-  const decoded: unknown = decodeJsonHeader(header)
+  const decoded = decodeJsonHeader(header)
   return decoded as LedewirePaymentPayload
 }
 
