@@ -20,6 +20,7 @@
 
 # Run in the Release workflow's jobs that hold write or publish permissions
 /scripts/apply-version-patch  @jvanderhoof @jason-ledewire
+/scripts/attach-cdn-bundle    @jvanderhoof @jason-ledewire
 /scripts/publish-tarballs     @jvanderhoof @jason-ledewire
 
 /.github/CODEOWNERS           @jvanderhoof @jason-ledewire

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Attaches the browser CDN bundle to the GitHub release of the current browser version, if
+# the release lacks either file. Does nothing when that version has no release.
+#
+# The files come from the package on npm, so they match it whichever commit this runs on.
+# The Release workflow's publish job runs this, so like publish-tarballs it never uses the
+# repo's dependencies, and takes the version from the checkout.
+set -euo pipefail
+
+version="$(node -p 'JSON.parse(fs.readFileSync("packages/browser/package.json", "utf8")).version')"
+tag="@ledewire/browser@$version"
+
+# A file whose upload was cut off is listed too, but not as `uploaded`.
+if ! assets="$(gh release view "$tag" --json assets \
+  --jq '.assets[] | select(.state == "uploaded") | .name' 2>&1)"; then
+  if [ "$assets" = "release not found" ]; then
+    echo "$tag has no GitHub release to attach the CDN bundle to"
+    exit 0
+  fi
+  echo "ERROR: can't tell what the GitHub release $tag has: $assets" >&2
+  exit 1
+fi
+
+missing=()
+for file in ledewire.min.js ledewire.min.js.map; do
+  grep -qxF "$file" <<< "$assets" || missing+=("$file")
+done
+if [ "${#missing[@]}" -eq 0 ]; then
+  echo "$tag already has the CDN bundle"
+  exit 0
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# By URL, because npm caches its list of versions for minutes and can miss a new one. The
+# retries cover a tarball that the registry doesn't serve yet.
+curl --fail --silent --show-error --location --retry 6 --retry-delay 10 --retry-all-errors \
+  --output "$tmp/browser.tgz" \
+  "https://registry.npmjs.org/@ledewire/browser/-/browser-$version.tgz"
+
+for file in "${missing[@]}"; do
+  # -O writes contents only, so a link in the tarball can't upload another file
+  tar -xzOf "$tmp/browser.tgz" "package/dist/$file" > "$tmp/$file"
+  if [ ! -s "$tmp/$file" ]; then
+    echo "ERROR: $tag has an empty $file on npm" >&2
+    exit 1
+  fi
+done
+
+# --clobber replaces a file whose upload was cut off
+gh release upload "$tag" "${missing[@]/#/$tmp/}" --clobber

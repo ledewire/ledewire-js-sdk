@@ -167,24 +167,10 @@ jobs:
           # No NPM_TOKEN: without it, changesets/action skips writing an .npmrc
           # and npm authenticates via OIDC trusted publishing.
 
+      # Even after a failed publish, because browser may be released and another package not
       - name: Attach browser CDN bundle to GitHub Release
-        if: steps.changesets.outputs.published == 'true'
-        run: |
-          VERSION=$(node -p "require('./packages/browser/package.json').version")
-          TAG="@ledewire/browser@${VERSION}"
-          mkdir "$RUNNER_TEMP/cdn"
-          for file in ledewire.min.js ledewire.min.js.map; do
-            # -O writes contents only, so a link in the tarball can't upload another file
-            tar -xzOf "$RUNNER_TEMP/release/ledewire-browser-${VERSION}.tgz" "package/dist/$file" \
-              > "$RUNNER_TEMP/cdn/$file"
-            test -s "$RUNNER_TEMP/cdn/$file"
-          done
-          # Create the release if changesets didn't (e.g. first-publish with no changeset files)
-          gh release create "$TAG" --title "$TAG" --generate-notes 2>/dev/null || true
-          gh release upload "$TAG" \
-            "$RUNNER_TEMP/cdn/ledewire.min.js" \
-            "$RUNNER_TEMP/cdn/ledewire.min.js.map" \
-            --clobber
+        if: ${{ !cancelled() && steps.changesets.outcome != 'skipped' }}
+        run: scripts/attach-cdn-bundle
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
