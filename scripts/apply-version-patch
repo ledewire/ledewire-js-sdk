@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Applies the diff that `changeset version` made in the Release workflow's build job ($1).
+#
+# The build job runs dependency code, so its patch is untrusted, and this runs in a job
+# that holds a write token. Anything but a plain edit to the files `changeset version`
+# writes is refused. A symlink, say, could put that token in the public PR's body.
+set -euo pipefail
+
+patch="$1"
+allowed='^(\.changeset/[^/]+\.md|(packages|examples)/[^/]+/(package\.json|CHANGELOG\.md))$'
+
+changes="$(mktemp)"
+trap 'rm -f "$changes"' EXIT
+
+git apply --cached "$patch" # the index only, so nothing reaches disk before the check
+git diff-index --cached --raw -z --no-renames HEAD > "$changes"
+refused=0
+while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+  mode="$(cut -d ' ' -f 2 <<< "$meta")" # 000000 is a deletion
+  if [[ ! "$path" =~ $allowed ]] || [[ ! "$mode" =~ ^(100644|000000)$ ]]; then
+    echo "ERROR: the version patch may not change $path (mode $mode)" >&2
+    refused=1
+  fi
+done < "$changes"
+git reset --quiet
+[ "$refused" -eq 0 ] || exit 1
+
+git apply "$patch"

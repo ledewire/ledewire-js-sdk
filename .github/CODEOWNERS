@@ -1,5 +1,6 @@
-# The files that define the Gates and hold their limits. Changing one needs a
-# codeowner's approval; everything else needs only the normal single approval.
+# The files that define the Gates and hold their limits, and the scripts that release.
+# Changing one needs a codeowner's approval; everything else needs only the normal
+# single approval.
 
 # Coverage Floors and exclusions, and the count Ratchets' Ceilings
 /packages/*/vitest.config.ts  @jvanderhoof @jason-ledewire
@@ -16,5 +17,9 @@
 /scripts/check-changeset      @jvanderhoof @jason-ledewire
 /scripts/check-generated      @jvanderhoof @jason-ledewire
 /scripts/count-ratchet.ts     @jvanderhoof @jason-ledewire
+
+# Run in the Release workflow's jobs that hold write or publish permissions
+/scripts/apply-version-patch  @jvanderhoof @jason-ledewire
+/scripts/publish-tarballs     @jvanderhoof @jason-ledewire
 
 /.github/CODEOWNERS           @jvanderhoof @jason-ledewire

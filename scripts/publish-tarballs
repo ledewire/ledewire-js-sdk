@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Publishes the packages in packages/ to npm, from the tarballs in the directory given as $1.
+#
+# The Release workflow's publish job runs this through changesets/action. That job holds
+# npm's trusted-publishing permission, so this uses only npm, node, tar and git, never
+# the repo's dependencies. The tarballs come from the build job, which does run them, so
+# names and versions come from the checkout and never from a tarball.
+set -euo pipefail
+
+dir="$(cd "$1" && pwd)" # absolute, so npm can't read the path as a package name
+
+# npm can fetch a git repo and run its scripts. Nothing here needs either.
+safe=(--ignore-scripts --allow-git=none)
+
+# Prints "<name> <version>" from the package.json on stdin, or nothing if it is private.
+identity() {
+  node -e 'const p = JSON.parse(fs.readFileSync(0, "utf8"))
+    if (!p.private) console.log(p.name, p.version)'
+}
+
+# True when $2 is in $1, the JSON that `npm view <package> versions` printed.
+includes() {
+  node -e 'process.exit([].concat(JSON.parse(process.argv[1])).includes(process.argv[2]) ? 0 : 1)' \
+    "$1" "$2"
+}
+
+# A package that fails doesn't stop the others, as with `changeset publish`.
+failed=0
+for manifest in packages/*/package.json; do
+  package="$(identity < "$manifest")"
+  [ -n "$package" ] || continue
+  read -r name version <<< "$package"
+  scoped="${name#@}"
+  tarball="$dir/${scoped/\//-}-$version.tgz" # as `pnpm pack` names it
+
+  if [ "$(tar -xzOf "$tarball" package/package.json | identity)" != "$package" ]; then
+    echo "ERROR: $tarball is not $name@$version" >&2
+    exit 1
+  fi
+  if ! versions="$(npm view "$name" versions --json "${safe[@]}")"; then
+    echo "ERROR: can't tell which versions of $name npm has" >&2
+    failed=1
+    continue
+  fi
+  if includes "$versions" "$version"; then
+    echo "$name@$version is already on npm"
+    continue
+  fi
+  # Its output goes to stderr, because changesets/action reads stdout.
+  if ! output="$(npm publish "$tarball" --access public "${safe[@]}" 2>&1)"; then
+    echo "$output" >&2
+    # npm caches its answer to `npm view` for minutes, so it can miss a recent release.
+    grep -qi 'cannot publish over' <<< "$output" || failed=1
+    continue
+  fi
+  echo "$output" >&2
+  git tag "$name@$version" -m "$name@$version"
+  # changesets/action pushes the tag and creates the GitHub release for each of these lines.
+  echo "New tag: $name@$version"
+done
+
+exit "$failed"
