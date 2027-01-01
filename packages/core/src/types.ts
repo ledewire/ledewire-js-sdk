@@ -224,9 +224,9 @@ export type Content =
  *
  * @internal
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- _T exists only for its `extends U` constraint
 type _ContentDriftGuard<_T extends U, U> = never
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- checked by declaring it; nothing reads it
 type _ContentSchemaCheck = _ContentDriftGuard<Content, components['schemas']['Content']>
 
 /** Full content item returned by the store content endpoints. */
