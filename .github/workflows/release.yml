@@ -62,7 +62,7 @@ jobs:
       # Creates a "Version Packages" PR, or publishes if that PR was just merged
       - name: Create Release PR or Publish
         id: changesets
-        uses: changesets/action@v2
+        uses: changesets/action@v1
         with:
           publish: pnpm release
           title: 'chore: version packages'

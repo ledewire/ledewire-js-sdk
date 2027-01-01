@@ -10,6 +10,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    # changesets/action v2 needs Changesets CLI v3, and this repo is on CLI v2, so
+    # taking it stops every release. Remove this when the CLI moves to v3.
+    ignore:
+      - dependency-name: changesets/action
+        update-types: ['version-update:semver-major']
     groups:
       github-actions:
         patterns:
