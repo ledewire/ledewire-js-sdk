@@ -1,5 +1,11 @@
 # @ledewire/node
 
+## 0.21.1
+
+### Patch Changes
+
+- ec147d1: Rebuild with the latest development dependencies from the weekly update sweep. The packages' dependency and peer dependency ranges are unchanged.
+
 ## 0.21.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @ledewire/browser
 
+## 0.16.1
+
+### Patch Changes
+
+- ec147d1: Rebuild with the latest development dependencies from the weekly update sweep. The packages' dependency and peer dependency ranges are unchanged.
+
 ## 0.16.0
 
 ### Minor Changes

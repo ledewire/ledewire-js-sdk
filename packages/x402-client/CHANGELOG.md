@@ -1,5 +1,11 @@
 # @ledewire/x402-client
 
+## 0.5.1
+
+### Patch Changes
+
+- ec147d1: Rebuild with the latest development dependencies from the weekly update sweep. The packages' dependency and peer dependency ranges are unchanged.
+
 ## 0.5.0
 
 ### Minor Changes
