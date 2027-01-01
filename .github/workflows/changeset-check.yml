@@ -30,12 +30,12 @@ jobs:
           node-version: 20
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - run: make setup
 
       # Against the PR's own base, so a slice into a feature branch is judged on
       # what it adds, not on the changesets the feature branch already carries.
       # Passed through env rather than interpolated into the script.
       - name: Check for changeset
         env:
-          BASE_REF: ${{ github.base_ref }}
-        run: pnpm changeset status --since="origin/${BASE_REF}"
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: make changeset
