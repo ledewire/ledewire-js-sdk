@@ -60,7 +60,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/release"
           pnpm changeset version
-          git add --all
+          git add --all .changeset packages examples # not the lockfile, which install reformats
           git diff --cached --binary > "$RUNNER_TEMP/release/version.patch"
 
       # Without them, it is publishing: hand over the packages exactly as npm will get them.

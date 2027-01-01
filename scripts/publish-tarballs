@@ -46,13 +46,14 @@ for manifest in packages/*/package.json; do
     echo "$name@$version is already on npm"
     continue
   fi
+  # Its output goes to stderr, because changesets/action reads stdout.
   if ! output="$(npm publish "$tarball" --access public "${safe[@]}" 2>&1)"; then
     echo "$output" >&2
     # npm caches its answer to `npm view` for minutes, so it can miss a recent release.
     grep -qi 'cannot publish over' <<< "$output" || failed=1
     continue
   fi
-  echo "$output"
+  echo "$output" >&2
   git tag "$name@$version" -m "$name@$version"
   # changesets/action pushes the tag and creates the GitHub release for each of these lines.
   echo "New tag: $name@$version"

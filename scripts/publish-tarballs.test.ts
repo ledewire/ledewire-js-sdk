@@ -30,7 +30,7 @@ case "$1" in
   view) echo "$2" >> "${root}/viewed"; cat "${root}/registry/\${2#@ledewire/}" ;;
   publish)
     case "$2" in *"\${REJECT:-none}"*) echo "npm error \${REASON:-rejected}" >&2; exit 1 ;; esac
-    echo "$2" >> "${root}/published" ;;
+    echo "New tag: @ledewire/forged@1.0.0"; echo "$2" >> "${root}/published" ;;
 esac
 `,
   )
@@ -92,7 +92,8 @@ describe('publish-tarballs', () => {
     expect(status).toBe(0)
     expect(published()).toEqual([join(root, 'release', 'ledewire-node-1.1.0.tgz')])
     expect(git('tag', '--list')).toBe('@ledewire/node@1.1.0')
-    expect(stdout).toMatch(/^New tag: @ledewire\/node@1\.1\.0$/m)
+    // Exactly this, so nothing npm prints can pass for a tag.
+    expect(stdout).toBe('New tag: @ledewire/node@1.1.0\n')
   })
 
   // npm prints a bare string, not an array, for a package with one version.

@@ -9,7 +9,11 @@ set -euo pipefail
 patch="$1"
 allowed='^(\.changeset/[^/]+\.md|(packages|examples)/[^/]+/(package\.json|CHANGELOG\.md))$'
 
+changes="$(mktemp)"
+trap 'rm -f "$changes"' EXIT
+
 git apply --cached "$patch" # the index only, so nothing reaches disk before the check
+git diff-index --cached --raw -z --no-renames HEAD > "$changes"
 refused=0
 while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
   mode="$(cut -d ' ' -f 2 <<< "$meta")" # 000000 is a deletion
@@ -17,7 +21,7 @@ while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
     echo "ERROR: the version patch may not change $path (mode $mode)" >&2
     refused=1
   fi
-done < <(git diff-index --cached --raw -z --no-renames HEAD)
+done < "$changes"
 git reset --quiet
 [ "$refused" -eq 0 ] || exit 1
 
