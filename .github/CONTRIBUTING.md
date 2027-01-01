@@ -23,9 +23,9 @@ pnpm test
 1. `git checkout -b feat/your-feature`
 2. Make changes in `packages/core/`, `packages/node/`, or `packages/browser/`
 3. Add or update tests (90% coverage minimum)
-4. `pnpm typecheck && pnpm lint && pnpm test` — all must pass
-5. `pnpm changeset` — describe your change (patch/minor/major)
-6. Commit the generated changeset file alongside your code changes
+4. `pnpm changeset` — describe your change (patch/minor/major)
+5. Commit the generated changeset file alongside your code changes
+6. `make check` — runs every check CI runs, plus the changeset check; all must pass
 7. Open a PR against `main`
 
 ## Changesets
@@ -46,7 +46,7 @@ both published packages via the internal workspace dependency.
 | Prettier formatting      | CI format check           |
 | 90% line coverage        | Vitest coverage threshold |
 
-Run `pnpm format` before committing to avoid CI format failures.
+Run `make fix` to apply Prettier and ESLint fixes. The pre-commit hook does the same for staged files.
 
 ## Dependency update sweep
 
@@ -63,7 +63,7 @@ Run `pnpm format` before committing to avoid CI format failures.
 
 Every dependency is a devDependency, but a build-tooling bump (tsup, vite) can change what ships in `dist`, which is why each sweep carries a patch changeset. Its fixed file name means a sweep merged while an earlier one is still unreleased adds no second changelog entry.
 
-The PR body is built by `scripts/deps-sweep-report.ts`, tested in `scripts/deps-sweep-report.test.ts` (`pnpm test:scripts`, which CI runs). The same script serves the two demo sites, which read `package-lock.json` instead. The workflow itself can't be exercised from a pull request — `schedule` and `workflow_dispatch` only fire from the default branch — so the script is the part that is verifiable before merge.
+The PR body is built by `scripts/deps-sweep-report.ts`, tested in `scripts/deps-sweep-report.test.ts` (`pnpm test:scripts`, which `make test` and CI run). The same script serves the two demo sites, which read `package-lock.json` instead. The workflow itself can't be exercised from a pull request — `schedule` and `workflow_dispatch` only fire from the default branch — so the script is the part that is verifiable before merge.
 
 `--lockfile-only` means the sweep never installs what it updates: no newly published package's install script runs on the runner. The one install it does is of `main`'s own reviewed lockfile, with `--ignore-scripts`, so Prettier can format the new lockfile as the root `postinstall` would. The write credential is minted only after all of that, and the checkout persists no credentials. Keep that ordering if you edit the workflow.
 
@@ -75,7 +75,7 @@ The sweep pushes and opens its PR as the org's `ledewire-gem-sweep` GitHub App, 
 
 1. **Install the App on this repo.** GitHub → **ledewire** org settings → **GitHub Apps** → `ledewire-gem-sweep` → **Configure** → **Repository access** → add `ledewire-js-sdk`. Its permissions (Contents and Pull requests, read and write) are already right.
 2. **Give this repo the org secrets.** Org settings → **Secrets and variables → Actions**: `DEPS_SWEEP_APP_ID` (the App's ID) and `DEPS_SWEEP_APP_PRIVATE_KEY` (the full `.pem`, `BEGIN`/`END` lines included), each with repository access including `ledewire-js-sdk`. They are shared with `demo-buyer-site` and `demo-producer-site`; create them once.
-3. **Verify:** run the workflow by hand. With dependencies current it opens nothing. Otherwise it opens a PR against `main` that carries the **Build, Lint, Type-check, Test** and **Require changeset** checks. If they are missing, the App token isn't being used — recheck step 2.
+3. **Verify:** run the workflow by hand. With dependencies current it opens nothing. Otherwise it opens a PR against `main` that carries the **ci** and **Require changeset** checks. If they are missing, the App token isn't being used — recheck step 2.
 
 ## Releases
 
