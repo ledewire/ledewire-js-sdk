@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Fails when a published package changed since the base branch without a changeset.
+# Run it through `make changeset`; `make check` and the Changeset Check workflow do.
+#
+# The base is BASE_BRANCH from the environment (CI passes the PR's base), else from
+# the worktree's .env, else main. SHIP_SKIP_CHANGESET=1 skips the check, for a PR
+# that will carry the skip-changeset label.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+case "${SHIP_SKIP_CHANGESET:-}" in
+  '' | 0 | no | false) ;;
+  *)
+    echo "Skipping the changeset check (SHIP_SKIP_CHANGESET=$SHIP_SKIP_CHANGESET); label the PR skip-changeset."
+    exit 0
+    ;;
+esac
+
+base="${BASE_BRANCH:-}"
+if [ -z "$base" ] && [ -f .env ]; then
+  base="$(sed -n 's/^BASE_BRANCH=//p' .env | head -n 1)" # first wins, as in bin/worktree
+fi
+base="${base:-main}"
+
+echo "Checking for a changeset against origin/$base"
+pnpm changeset status --since="origin/$base" || {
+  echo "ERROR: 'changeset status' failed against origin/$base. If a changeset is missing, add one under" >&2
+  echo ".changeset/ (see /issue). A docs, CI-config or tests-only change sets SHIP_SKIP_CHANGESET=1 and" >&2
+  echo "labels the PR skip-changeset instead." >&2
+  exit 1
+}

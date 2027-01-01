@@ -68,10 +68,21 @@ This repo's runtime (Node 20, pnpm) lives in Docker, not on the host. Do not ins
 packages or pnpm on the host. Run pnpm/Node commands through `bin/dexec`, e.g.:
 
 ```
-bin/dexec pnpm test
+bin/dexec make check                          # every Gate CI runs, plus the changeset check
+bin/dexec make lint                           # one Gate; see the Makefile for the others
+bin/dexec make fix                            # Prettier and eslint --fix
 bin/dexec pnpm --filter @ledewire/node test
-bin/dexec pnpm lint
 ```
+
+Each check is defined once, as a `make` target. CI runs one job per target and reports them as the
+single check `ci`; `bin/ship` runs `make check`. Add or change a check in the `Makefile`, not in
+`ci.yml` or `bin/ship`.
+
+**Count Ratchets.** `make lint` recounts inline `eslint-disable` and `shellcheck disable` directives,
+and `make test` recounts inline coverage ignores. Each fails when its count rises above the Ceiling
+in `ceilings/<kind>`. Fix the cause instead of adding a directive. Raising a Ceiling needs a
+codeowner's approval and a PR that says why the cause can't be fixed. Removing a directive needs no
+Ceiling change. Every directive carries a reason.
 
 `bin/dexec` execs into the current worktree's `sdk` container via `docker compose -f
 docker/compose.yaml`. Each worktree created with `bin/worktree issue <number>` or `bin/worktree
@@ -89,10 +100,13 @@ Git and GitHub operations (`git commit`, `git push`, `gh pr create`, `bin/worktr
 on the host, never through `bin/dexec`: the container has no `gh` and no GitHub credentials.
 Builds, tests, lint and codegen run in the container.
 
-The pre-commit hook runs `pnpm lint-staged`, falling back to `bin/dexec pnpm lint-staged` when
-the host has no pnpm, so the worktree's container must be running to commit. That works because
-the container mounts the worktree and the repo's `.git` dir at their host paths, so git runs
-inside it too.
+The pre-commit hook (`bin/pre-commit`) runs Prettier on staged files, then `eslint --fix` on staged
+`packages/*/src` TypeScript, then gitleaks on the staged changes. Each tool comes from the host if
+it is there, otherwise from the worktree's container. A tool that neither has, or a stopped
+container, prints a `pre-commit: skipped …` warning and lets the commit through, so start the
+container before committing. A container built before gitleaks joined the image needs a rebuild. The
+fallback works because the container mounts the worktree and the repo's `.git` dir at their host
+paths, so git runs inside it too.
 
 ## Working in an isolated worktree
 
@@ -118,10 +132,11 @@ does that, from the host.
 
 `/issue <number>` drives an issue end to end (worktree, test-first build, reviews, PR). Its tail
 is `bin/ship`: `bin/ship --reviewed` records that both reviews ran on `HEAD`, then
-`bin/ship --body-file <path>` runs the CI checks in the container, pushes, verifies the remote
+`bin/ship --body-file <path>` runs `make check` in the container, pushes, verifies the remote
 SHA, and opens a draft PR against the worktree's `BASE_BRANCH`. Both read `ISSUE_NUMBER` and
 `BASE_BRANCH` from the worktree's `.env`, so a `bin/worktree new` branch, which has no issue,
-cannot ship.
+cannot ship. `SHIP_SKIP_CHANGESET=1 bin/ship` skips only the changeset check, for a PR that will
+carry the `skip-changeset` label.
 
 **Feature branches.** An issue whose body has a Base branch section naming `feature/<name>` is a
 slice. Its PR targets the feature branch, gets CI there, and the agent merges it once green. A

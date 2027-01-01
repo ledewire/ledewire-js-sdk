@@ -722,7 +722,7 @@ case "$cmd" in
     for wt_path in "$base"/*/; do
       wt_path="${wt_path%/}"
       [ -f "$wt_path/.env" ] || continue
-      # shellcheck disable=SC1090
+      # shellcheck disable=SC1090 # each worktree's own .env, known only at run time
       . "$wt_path/.env"
       running=$(docker ps --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --format '{{.Names}}')
       if [ -z "$running" ]; then

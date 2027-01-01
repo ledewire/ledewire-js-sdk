@@ -212,7 +212,7 @@ Call `listStores()` only when you need the full `ManageableStore` detail
 4. Add the method to the correct namespace in `packages/node/src/resources/` or
    `packages/browser/src/resources/`
 5. Write a Vitest test using MSW — see existing tests for patterns
-6. Run `pnpm typecheck && pnpm test` — both must pass
+6. Run `make check` — every Gate must pass
 7. Run `pnpm docs` and commit the updated `docs/api/`
 
 ### Syncing with an API release
@@ -266,6 +266,8 @@ system. `StoredTokens` is camelCase because it's an SDK abstraction:
 ```bash
 pnpm install           # Install all workspace dependencies
 pnpm build             # Build all packages (Turborepo handles order automatically)
+make check             # Run every check CI runs, plus the changeset check
+make fix               # Apply Prettier and ESLint fixes
 pnpm test              # Run all unit + boundary tests
 pnpm test:coverage     # Run tests with coverage report (90% threshold enforced)
 pnpm typecheck         # Type-check all packages

@@ -51,7 +51,7 @@ Work test-first with `/mattpocock-skills:tdd`, one behaviour at a time. Follow
 
 ```bash
 bin/dexec pnpm --filter @ledewire/node exec vitest run src/resources/content.test.ts   # the loop
-bin/dexec pnpm typecheck && bin/dexec pnpm lint
+bin/dexec make typecheck lint
 ```
 
 Keep the red and green output of the tests that pin the behaviour. The PR body's **Evidence**
@@ -82,7 +82,13 @@ Every change to a published method also touches:
   `packages/core` bumps the packages that consume it. Docs, CI-config or tests-only work carries no
   changeset: label the PR `skip-changeset` and ship with `SHIP_SKIP_CHANGESET=1`.
 
-Commit with `/commit` (conventional format, `Refs #<number>` footer).
+`make lint` and `make test` also fail when an inline `eslint-disable`, `shellcheck disable` or
+coverage ignore takes its count above the Ceiling in `ceilings/`. Fix the cause. If it can't be
+fixed, raise the Ceiling in the same PR and say why in the PR body.
+
+Commit with `/commit` (conventional format, `Refs #<number>` footer). The pre-commit hook runs
+Prettier, `eslint --fix` and gitleaks on what is staged. A `pre-commit: skipped …` line means a tool
+or the container was missing, not that the commit failed.
 
 ## 3. Confirm the ticket is done
 
@@ -129,10 +135,10 @@ bin/ship --body-file <path>   # run_in_background: the full check run outlasts a
 ```
 
 It refuses an unreviewed `HEAD`, a stale base (`bin/worktree sync` refreshes it) or a missing
-changeset. It runs the CI checks in the container, pushes, verifies that the remote branch is
-at `HEAD`, and opens a **draft** PR against the base with `Closes #<number>`. Re-running is
-safe: it reuses the PR and leaves its body alone. After new commits, revise the body with
-`gh pr edit --body-file <path>`.
+changeset. It runs `make check` in the container (every CI Gate plus the changeset check),
+pushes, verifies that the remote branch is at `HEAD`, and opens a **draft** PR against the base
+with `Closes #<number>`. Re-running is safe: it reuses the PR and leaves its body alone. After new
+commits, revise the body with `gh pr edit --body-file <path>`.
 
 **Never hand-run `git push` or `gh pr create` for issue work.**
 

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Regenerates the committed generated files and fails when they were out of date.
+# Run it through `make generated`; the regenerated files are left in place to commit.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+die() {
+  echo >&2
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+pnpm generate:types
+git diff --exit-code packages/core/src/api.gen.ts \
+  || die "packages/core/src/api.gen.ts was out of date with ledewire.yml. Commit the regenerated file."
+
+cmp -s ledewire.yml docs/ledewire.yml \
+  || die "docs/ledewire.yml differs from ledewire.yml. Copy ledewire.yml over it and commit both."
+
+# TypeDoc resolves the packages through dist; without it the pages churn to src paths.
+pnpm build
+pnpm run docs
+# Only fail on structural changes (added or removed pages). Content-only diffs in
+# navigation.js/search.js are non-deterministic across Node.js versions and are not
+# meaningful signal. `git status` rather than `git diff`: a newly generated page is an
+# untracked file (`??`), which `git diff` never lists.
+structural="$(git status --porcelain --untracked-files=all docs/api | grep -E '^(\?\?|D | D)' || true)"
+[ -z "$structural" ] || die "docs/api has added or removed pages. Commit the regenerated files:
+$structural"

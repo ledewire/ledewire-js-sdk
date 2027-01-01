@@ -15,9 +15,15 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  ci:
-    name: Build, Lint, Type-check, Test
+  # One job per Gate, each running its make target, so CI and `make check` can't drift.
+  # A new Gate is a new entry here and a new prerequisite of `check` in the Makefile.
+  gate:
+    name: ${{ matrix.target }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [format, lint, typecheck, test, audit, build, generated]
     steps:
       - uses: actions/checkout@v7
 
@@ -28,67 +34,21 @@ jobs:
           node-version: 20
           cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - run: make setup
 
-      - name: Format check
-        run: pnpm format:check
+      - run: make ${{ matrix.target }}
 
-      - name: Type check
-        run: pnpm typecheck
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Build
-        run: pnpm build
-
-      - name: Test with coverage
-        run: pnpm test:coverage
-
-      - name: Test CI scripts
-        run: pnpm test:scripts
-
-      - name: Security audit
-        run: pnpm audit --audit-level=high
-
-      - name: Validate published package structure
+  # The one check branch protection requires. It reports on every change, so this
+  # workflow must never gain a paths filter. A matrix job's result is `success` only
+  # when every leg succeeded.
+  ci:
+    needs: [gate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every Gate job to have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          pnpm publint packages/node
-          pnpm publint packages/browser
-
-      - name: Check generated types are up to date with ledewire.yml
-        run: |
-          pnpm generate:types
-          git diff --exit-code packages/core/src/api.gen.ts || (
-            echo ""
-            echo "ERROR: packages/core/src/api.gen.ts is out of date with ledewire.yml."
-            echo "Run 'pnpm generate:types' locally and commit the updated file."
-            exit 1
-          )
-
-      - name: Check docs/ledewire.yml matches ledewire.yml
-        run: |
-          cmp -s ledewire.yml docs/ledewire.yml || (
-            echo ""
-            echo "ERROR: docs/ledewire.yml differs from ledewire.yml."
-            echo "Copy ledewire.yml to docs/ledewire.yml and commit both."
-            exit 1
-          )
-
-      - name: Check docs/api is up to date
-        run: |
-          pnpm run docs
-          # Only fail on structural changes (added/removed pages).
-          # Content-only diffs in navigation.js/search.js are non-deterministic
-          # across Node.js versions and are not meaningful signal.
-          # `git status` rather than `git diff`: a newly generated page is an
-          # untracked file (`??`), which `git diff` never lists.
-          STRUCTURAL=$(git status --porcelain --untracked-files=all docs/api | grep -E '^(\?\?|D | D)' || true)
-          if [ -n "$STRUCTURAL" ]; then
-            echo ""
-            echo "ERROR: docs/api has added or removed pages."
-            echo "Run 'pnpm run docs' locally and commit the updated files."
-            echo "$STRUCTURAL"
-            exit 1
-          fi
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null
